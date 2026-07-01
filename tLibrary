@@ -562,11 +562,30 @@ function tLibrary:Window(vNameOrIcon)
                 local function fnNewSplitRow()
                     local oRowFrame = fnCreate("Frame", { Parent = oSectionContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, BorderSizePixel = 0 })
                     local oColumnsFrame = fnCreate("Frame", { Parent = oRowFrame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0 })
-                    fnCreate("UIListLayout", { Parent = oColumnsFrame, FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Top, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder })
-                    fnCreate("Frame", { Parent = oRowFrame, Name = "VerticalDivider", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0, 1, 1, 0), BorderSizePixel = 0, ZIndex = 2 }, {BackgroundColor3 = "Separator"})
+                    local oColumnsLayout = fnCreate("UIListLayout", { Parent = oColumnsFrame, FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Top, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder })
                     table.insert(tAssociatedSections, oRowFrame)
                     if tSubState.bIsActive then oRowFrame.Visible = true end
-                    return {Frame = oRowFrame, Content = oColumnsFrame, Count = 0}
+                    return {Frame = oRowFrame, Content = oColumnsFrame, Layout = oColumnsLayout, Count = 0}
+                end
+
+                local function fnSetSplitRowAlign(tRow, sAlign)
+                    if not tRow or not tRow.Layout then return end
+                    tRow.Layout.HorizontalAlignment = (sAlign == "Right") and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
+                end
+
+                local function fnNormalizeSide(vSide)
+                    if typeof(vSide) == "string" then
+                        local sLower = string.lower(vSide)
+                        if sLower == "right" then return "Right" end
+                    end
+                    return "Left"
+                end
+
+                local function fnGetAlign(tOptions)
+                    if tOptions.Align then return fnNormalizeSide(tOptions.Align) end
+                    if tOptions.Right then return "Right" end
+                    if typeof(tOptions.Side) == "string" then return fnNormalizeSide(tOptions.Side) end
+                    return "Left"
                 end
 
                 local function fnRemoveAssociatedSection(oSection)
@@ -588,10 +607,10 @@ function tLibrary:Window(vNameOrIcon)
 
                 local function fnShouldSplit(tOptions)
                     if tOptions.Wide or tOptions.Full or tOptions.FullWidth then return false end
-                    return bForceNextSplitRow or tSplitRow ~= nil or tOptions.Half or tOptions.HalfWidth or tOptions.Split or tOptions.Divider or tOptions.Column or tOptions.Side
+                    return bForceNextSplitRow or tSplitRow ~= nil or tOptions.Half or tOptions.HalfWidth or tOptions.Split or tOptions.Divider or tOptions.Column or tOptions.Side ~= nil or tOptions.Align ~= nil
                 end
 
-                function tSubFunctions:AddDivider()
+                function tSubFunctions:AddDivider(vSide)
                     bForceNextSplitRow = true
                     if #tRecentFullSections > 0 then
                         tSplitRow = fnNewSplitRow()
@@ -603,6 +622,12 @@ function tLibrary:Window(vNameOrIcon)
                             oSection.Size = UDim2.new(0.5, -5, 0, 0)
                             oSection.Visible = true
                             tSplitRow.Count += 1
+                        end
+
+                        if tSplitRow.Count == 1 then
+                            fnSetSplitRowAlign(tSplitRow, fnNormalizeSide(vSide))
+                        else
+                            fnSetSplitRowAlign(tSplitRow, "Left")
                         end
 
                         if tSplitRow.Count >= 2 then
@@ -617,8 +642,8 @@ function tLibrary:Window(vNameOrIcon)
                     return tSubFunctions
                 end
 
-                function tSubFunctions:AddVerticalDivider()
-                    return tSubFunctions:AddDivider()
+                function tSubFunctions:AddVerticalDivider(vSide)
+                    return tSubFunctions:AddDivider(vSide)
                 end
 
                 function tSubFunctions:AddSplitSection(sSectionName, tOptions)
@@ -658,6 +683,12 @@ function tLibrary:Window(vNameOrIcon)
                         oSectionParent = tSplitRow.Content
                         oSectionSize = UDim2.new(0.5, -5, 0, 0)
                         bSectionVisible = true
+
+                        if tSplitRow.Count == 1 then
+                            fnSetSplitRowAlign(tSplitRow, fnGetAlign(tOptions))
+                        else
+                            fnSetSplitRowAlign(tSplitRow, "Left")
+                        end
 
                         if tSplitRow.Count >= 2 then
                             tSplitRow = nil
@@ -1120,141 +1151,6 @@ function tLibrary:Window(vNameOrIcon)
                         end
                         if tProps.Flag then tLibrary.Flags[tProps.Flag] = tSliderFunctions end
                         return tSliderFunctions
-                    end
-
-                    function tSectionFunctions:Dropdown(tProps)
-                        local oDropFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), ZIndex = 5 })
-                        fnCreate("TextLabel", { Parent = oDropFrame, Text = tProps.Title, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(0.5, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 5 }, {TextColor3 = "TextMain"})
-                        
-                        local sDefaultText = "Select..."
-                        local tSelections = {}
-                        if tProps.Multi then if type(tProps.Default) == "table" then tSelections = tProps.Default end; if #tSelections > 0 then sDefaultText = table.concat(tSelections, ", ") end else sDefaultText = tProps.Default or "Select..." end
-
-                        local oMainButton = fnCreate("TextButton", { Parent = oDropFrame, BorderSizePixel = 0, Text = sDefaultText, TextTruncate = Enum.TextTruncate.AtEnd, FontFace = tConfig.Font, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.new(0.5, 0, 0, 1), Size = UDim2.new(0.5, 0, 1, -2), AutoButtonColor = false, ZIndex = 5 }, {BackgroundColor3 = "ElementBg", TextColor3 = "TextMain"})
-                        fnCreate("UIPadding", {Parent = oMainButton, PaddingLeft = UDim.new(0,8), PaddingRight = UDim.new(0, 24)})
-                        local oMainStroke = fnCreate("UIStroke", {Parent = oMainButton, Thickness = 1}, {Color = "Border"})
-                        local oChevron = fnCreate("ImageLabel", { Parent = oMainButton, BackgroundTransparency = 1, Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(1, -17, 0.5, -7), Image = tConfig.ChevronImage, Rotation = -90, ZIndex = 6 }, {ImageColor3 = "TextMain"})
-
-                        local oDropList = fnCreate("ScrollingFrame", { Parent = oScreenGui, Active = true, BorderSizePixel = 0, Size = UDim2.new(0.5, 0, 0, 0), CanvasSize = UDim2.new(0,0,0,0), ScrollBarThickness = 2, ScrollBarImageTransparency = 0.1, AutomaticCanvasSize = Enum.AutomaticSize.None, TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", Visible = false, ZIndex = 3000 }, {BackgroundColor3 = "ElementBg", ScrollBarImageColor3 = "Accent"})
-                        fnCreate("UIStroke", {Parent = oDropList, Thickness = 1}, {Color = "Border"})
-                        fnCreate("UIPadding", {Parent = oDropList, PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3)})
-                        fnCreate("UIListLayout", {Parent = oDropList, Padding = UDim.new(0, 1)})
-
-                        local function fnCloseDrop() oDropList.Visible = false; oDropList.CanvasPosition = Vector2.new(0, 0); oTweenService:Create(oChevron, fnAnim(0.2), {Rotation = -90}):Play(); oTweenService:Create(oMainStroke, fnAnim(0.15), {Color = tConfig.Colors.Border}):Play(); oTweenService:Create(oMainButton, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextMain}):Play() end
-                        local function fnUpdateDropPos() 
-                            if oDropList.Visible and oMainButton.Parent then 
-                                local nMaxH = math.min((#tProps.Options * 22) + 6, 94)
-                                local nY = oMainButton.AbsolutePosition.Y + oMainButton.AbsoluteSize.Y + 2
-                                if nY + nMaxH > oScreenGui.AbsoluteSize.Y then nY = oMainButton.AbsolutePosition.Y - nMaxH - 2 end
-                                oDropList.Position = UDim2.new(0, oMainButton.AbsolutePosition.X, 0, nY)
-                                oDropList.Size = UDim2.new(0, oMainButton.AbsoluteSize.X, 0, nMaxH) 
-                            end 
-                        end
-
-                        oMainButton.MouseButton1Click:Connect(function()
-                            if oDropList.Visible then fnCloseDrop(); tLibrary.ActivePopup = nil else if not tProps.Multi then tLibrary:ClosePopups() end; tLibrary.ActivePopup = {Element = oDropList, Ignore = {oMainButton}, Close = fnCloseDrop}; oDropList.Visible = true; oTweenService:Create(oChevron, fnAnim(0.2), {Rotation = 0}):Play(); oTweenService:Create(oMainStroke, fnAnim(0.15), {Color = tConfig.Colors.Accent}):Play(); oTweenService:Create(oMainButton, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextLight}):Play(); fnUpdateDropPos(); local cLoop; cLoop = oRunService.RenderStepped:Connect(function() if not oDropList.Visible then cLoop:Disconnect() else fnUpdateDropPos() end end) end
-                        end)
-                        oMainButton.MouseEnter:Connect(function() if not oDropList.Visible then oTweenService:Create(oMainStroke, fnAnim(0.12), {Color = tConfig.Colors.TextMain}):Play() end end)
-                        oMainButton.MouseLeave:Connect(function() if not oDropList.Visible then oTweenService:Create(oMainStroke, fnAnim(0.12), {Color = tConfig.Colors.Border}):Play() end end)
-                        local bInDrop = false
-                        local bInDropList = false
-                        oDropFrame.MouseEnter:Connect(function() bInDrop = true end)
-                        oDropFrame.MouseLeave:Connect(function() bInDrop = false end)
-                        oDropList.MouseEnter:Connect(function() bInDropList = true end)
-                        oDropList.MouseLeave:Connect(function() bInDropList = false end)
-                        oUserInputService.InputBegan:Connect(function(oInput)
-                            if (oInput.UserInputType == Enum.UserInputType.MouseButton1 or oInput.UserInputType == Enum.UserInputType.MouseButton2 or oInput.UserInputType == Enum.UserInputType.Touch) and oDropList.Visible and not bInDrop and not bInDropList then
-                                fnCloseDrop()
-                                if tLibrary.ActivePopup and tLibrary.ActivePopup.Element == oDropList then tLibrary.ActivePopup = nil end
-                            end
-                        end)
-                        
-                        local tOptionButtons = {} 
-                        local tDropdownFunctions = {}
-
-                        table.insert(tLibrary.DynamicUpdates, function()
-                            for _, oBtn in tOptionButtons do
-                                if oBtn.Parent then
-                                    local oDecoration = oBtn:FindFirstChild("Decoration")
-                                    if tProps.Multi then 
-                                        if table.find(tSelections, oBtn.Text) then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end
-                                    else 
-                                        if oMainButton.Text == oBtn.Text then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end
-                                    end
-                                end
-                            end
-                        end)
-
-                        function tDropdownFunctions:SetValue(oVal)
-                            if tProps.Multi then
-                                tSelections = oVal
-                                local sTxt = table.concat(tSelections, ", "); oMainButton.Text = sTxt == "" and "Select..." or sTxt
-                                for _, oBtn in tOptionButtons do local oDecoration = oBtn:FindFirstChild("Decoration"); if table.find(tSelections, oBtn.Text) then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end end
-                                if tProps.Callback then tProps.Callback(tSelections) end
-                            else
-                                oMainButton.Text = oVal
-                                for _, oBtn in tOptionButtons do local oDecoration = oBtn:FindFirstChild("Decoration"); if oBtn.Text == oVal then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end end
-                                if tProps.Callback then tProps.Callback(oVal) end
-                            end
-                        end
-                        function tDropdownFunctions:GetValue() return tProps.Multi and tSelections or oMainButton.Text end
-
-                        local function fnBuildOptions(tNewOpts)
-                            for _, oBtn in tOptionButtons do oBtn:Destroy() end
-                            table.clear(tOptionButtons)
-                            
-                            if tProps.Multi then
-                                local tNewSelections = {}
-                                for _, sSel in tSelections do
-                                    if table.find(tNewOpts, sSel) then table.insert(tNewSelections, sSel) end
-                                end
-                                tDropdownFunctions:SetValue(tNewSelections)
-                            else
-                                if not table.find(tNewOpts, oMainButton.Text) then
-                                    if not table.find(tNewOpts, tProps.Default) then oMainButton.Text = "Select..." else tDropdownFunctions:SetValue(tProps.Default) end
-                                else
-                                    tDropdownFunctions:SetValue(oMainButton.Text)
-                                end
-                            end
-
-                            tProps.Options = tNewOpts
-                            oDropList.CanvasSize = UDim2.new(0, 0, 0, #tProps.Options * 22)
-
-                            for _, sOpt in tProps.Options do
-                                local oOptBtn = fnCreate("TextButton", { Parent = oDropList, BorderSizePixel = 0, BackgroundTransparency = 0, Size = UDim2.new(1, -6, 0, 21), Text = sOpt, TextTruncate = Enum.TextTruncate.AtEnd, FontFace = tConfig.Font, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3002, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg", TextColor3 = "TextMain"})
-                                fnCreate("UIPadding", {Parent = oOptBtn, PaddingLeft = UDim.new(0,8), PaddingRight = UDim.new(0,8)})
-                                local oDecoration = fnCreate("Frame", { Parent = oOptBtn, Name = "Decoration", BorderSizePixel = 0, Size = UDim2.new(0, 2, 1, 0), Visible = false, ZIndex = 3003 }, {BackgroundColor3 = "Accent"})
-                                local sDropEffect = fnGetEffect(tProps)
-                                if sDropEffect then fnApplyEffect(oDecoration, sDropEffect, fnEffectOptions(tProps, { ZIndex = oDecoration.ZIndex + 1 })) end
-                                table.insert(tOptionButtons, oOptBtn)
-                                
-                                local function fnUpdateHighlight()
-                                    local bSelected = tProps.Multi and table.find(tSelections, sOpt) or oMainButton.Text == sOpt
-                                    oOptBtn.TextColor3 = bSelected and tConfig.Colors.TextLight or tConfig.Colors.TextMain
-                                    oOptBtn.BackgroundColor3 = tConfig.Colors.ElementBg
-                                    oDecoration.Visible = bSelected and true or false
-                                end
-                                fnUpdateHighlight()
-
-                                oOptBtn.MouseEnter:Connect(function()
-                                    oDecoration.Visible = true
-                                    oTweenService:Create(oOptBtn, fnAnim(0.12), {BackgroundColor3 = tConfig.Colors.PanelBg, TextColor3 = tConfig.Colors.TextLight}):Play()
-                                end)
-                                oOptBtn.MouseLeave:Connect(function() fnUpdateHighlight() end)
-                                oOptBtn.MouseButton1Click:Connect(function()
-                                    if tProps.Multi then if table.find(tSelections, sOpt) then table.remove(tSelections, table.find(tSelections, sOpt)) else table.insert(tSelections, sOpt) end; tDropdownFunctions:SetValue(tSelections) else tDropdownFunctions:SetValue(sOpt); fnCloseDrop(); tLibrary.ActivePopup = nil end
-                                end)
-                            end
-                        end
-                        
-                        function tDropdownFunctions:SetOptions(tNewOpts)
-                            fnBuildOptions(tNewOpts)
-                        end
-                        
-                        fnBuildOptions(tProps.Options)
-                        
-                        if tProps.Flag then tLibrary.Flags[tProps.Flag] = tDropdownFunctions end
-                        return tDropdownFunctions
                     end
 
                     function tSectionFunctions:Dropdown(tProps)
