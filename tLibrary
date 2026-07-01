@@ -1,0 +1,1358 @@
+local oTweenService = game:GetService("TweenService")
+local oUserInputService = game:GetService("UserInputService")
+local oRunService = game:GetService("RunService")
+
+local tLibrary = {}
+tLibrary.AnimationSpeed = 1
+tLibrary.ActivePopup = nil 
+tLibrary.ThemeObjects = {}
+tLibrary.DynamicUpdates = {}
+tLibrary.Flags = {}
+tLibrary.WindowKeybind = nil
+tLibrary.WindowVisible = true
+tLibrary.MainFrame = nil
+tLibrary.GalaxyFrameRate = 60
+tLibrary.GalaxyColor = Color3.new(1, 1, 1)
+tLibrary.GalaxyEffects = {}
+
+local tConfig = { Colors = { MainBg = Color3.fromRGB(17, 17, 22), PanelBg = Color3.fromRGB(24, 24, 30), StrokeColor = Color3.fromRGB(255,255,255), SectionBg = Color3.fromRGB(19, 19, 24), ElementBg = Color3.fromRGB(15, 15, 19), Accent = Color3.fromRGB(218, 36, 155), TextMain = Color3.fromRGB(138, 138, 149), TextLight = Color3.fromRGB(231, 231, 235), Border = Color3.fromRGB(35, 35, 42), Separator = Color3.fromRGB(31, 24, 34) }, Font = Font.new("rbxassetid://11702779517", Enum.FontWeight.Regular, Enum.FontStyle.Normal), TextSize = 13, ChevronImage = "rbxassetid://10709790948", PickerCursor = "rbxassetid://10709798174" }
+
+local function fnAnim(nTime, oStyle, oDir)
+    return TweenInfo.new(nTime / tLibrary.AnimationSpeed, oStyle or Enum.EasingStyle.Quad, oDir or Enum.EasingDirection.Out)
+end
+
+local function fnCreate(sClass, tProperties, tThemeProps)
+    local oInstance = Instance.new(sClass)
+    for sKey, vValue in tProperties do oInstance[sKey] = vValue end
+    if tThemeProps then for sProp, sColorKey in tThemeProps do oInstance[sProp] = tConfig.Colors[sColorKey]; table.insert(tLibrary.ThemeObjects, {oInstance, sProp, sColorKey}) end end
+    return oInstance
+end
+
+local function fnGalaxyPan(oParent, tOpts)
+    tOpts = tOpts or {}
+    local nZoom = tOpts.Zoom or 1.6 -- how much larger than the visible frame the texture is, gives room to pan
+    local nPeriod = tOpts.Period or 4.5 -- seconds for one pan direction
+    local nZIndex = tOpts.ZIndex or 1
+
+    local oClip = fnCreate("Frame", { Parent = oParent, Name = "GalaxyClip", BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, Size = UDim2.new(1, 0, 1, 0), ZIndex = nZIndex })
+    local oImage = fnCreate("ImageLabel", { Parent = oClip, Name = "GalaxyImage", BackgroundTransparency = 1, BorderSizePixel = 0, Image = "rbxassetid://17746794246", ScaleType = Enum.ScaleType.Crop, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(nZoom, 0, nZoom, 0), Position = UDim2.new(0.5, 0, 0.5, 0), ImageColor3 = tOpts.Color or Color3.new(1, 1, 1), ZIndex = nZIndex })
+
+    -- Crop mode shows a window into a larger image; panning that window back and forth (Sine InOut, reversing)
+    -- looks seamless even on a non-tileable texture, unlike the tiled/wrap-around approach.
+    local nDelta = (nZoom - 1) / 2
+    oImage.Position = UDim2.new(0.5 - nDelta, 0, 0.5, 0)
+    local oTween = oTweenService:Create(oImage, TweenInfo.new(nPeriod, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Position = UDim2.new(0.5 + nDelta, 0, 0.5, 0) })
+    oTween:Play()
+    oClip.Destroying:Connect(function() oTween:Cancel() end)
+
+    local tControl = {}
+    function tControl:SetColor(oColor) oImage.ImageColor3 = oColor end
+    function tControl:GetColor() return oImage.ImageColor3 end
+    function tControl:Destroy() oTween:Cancel(); if oClip.Parent then oClip:Destroy() end end
+    return tControl
+end
+
+local tCosmicFrameAssets = {
+    [0] = "rbxassetid://82962465996640",
+    [1] = "rbxassetid://87983253118081",
+    [2] = "rbxassetid://118327710715695",
+    [3] = "rbxassetid://83005204809758",
+    [4] = "rbxassetid://100217661407423",
+    [5] = "rbxassetid://88641627138967",
+    [6] = "rbxassetid://110295082123006",
+    [7] = "rbxassetid://137025830018693",
+    [8] = "rbxassetid://134392286633664",
+    [9] = "rbxassetid://106359497596564",
+    [10] = "rbxassetid://91638120002030",
+    [11] = "rbxassetid://136913580584425",
+    [12] = "rbxassetid://130271725722855",
+    [13] = "rbxassetid://70865803781085",
+    [14] = "rbxassetid://132112097379667",
+    [15] = "rbxassetid://89608652687630",
+    [16] = "rbxassetid://85670335141883",
+    [17] = "rbxassetid://133442223330338",
+    [18] = "rbxassetid://124105736954049",
+    [19] = "rbxassetid://120156088230665",
+    [20] = "rbxassetid://106682796416638",
+    [21] = "rbxassetid://104725110845302",
+    [22] = "rbxassetid://109993900980939",
+    [23] = "rbxassetid://86631021907598",
+    [24] = "rbxassetid://74899341433835",
+    [25] = "rbxassetid://138091963759115",
+    [26] = "rbxassetid://122698048236109",
+    [27] = "rbxassetid://110848443262647",
+    [28] = "rbxassetid://93673138614952",
+    [29] = "rbxassetid://99428018627004",
+    [30] = "rbxassetid://75522165745711",
+    [31] = "rbxassetid://129314544801969",
+    [32] = "rbxassetid://138607537325006",
+    [33] = "rbxassetid://80382739395565",
+    [34] = "rbxassetid://85222793140131",
+    [35] = "rbxassetid://129898051831293",
+    [36] = "rbxassetid://82407966748966",
+    [37] = "rbxassetid://108590445661978",
+    [38] = "rbxassetid://89715914640527",
+    [39] = "rbxassetid://82138831175526",
+    [40] = "rbxassetid://81424349898795",
+    [41] = "rbxassetid://104876280545390",
+    [42] = "rbxassetid://76511487774990",
+    [43] = "rbxassetid://82504839734172",
+    [44] = "rbxassetid://109393450976155",
+    [45] = "rbxassetid://90570341749739",
+    [46] = "rbxassetid://134673489611532",
+    [47] = "rbxassetid://129706753595226",
+    [48] = "rbxassetid://109199983100050",
+    [49] = "rbxassetid://122243724753359",
+    [50] = "rbxassetid://88409441827707",
+    [51] = "rbxassetid://135561070195806",
+    [52] = "rbxassetid://138697977094069",
+    [53] = "rbxassetid://121287121840059",
+    [54] = "rbxassetid://73206247593191",
+    [55] = "rbxassetid://89602596637131",
+    [56] = "rbxassetid://70858693806198",
+    [57] = "rbxassetid://116801337020632",
+    [58] = "rbxassetid://71566130476762",
+    [59] = "rbxassetid://132031878546241",
+    [60] = "rbxassetid://107594536991914",
+    [61] = "rbxassetid://84843418488639",
+    [62] = "rbxassetid://101562648716944",
+    [63] = "rbxassetid://124865406512265",
+    [64] = "rbxassetid://100568466535672",
+    [65] = "rbxassetid://120501098567550",
+    [66] = "rbxassetid://109990814409229",
+    [67] = "rbxassetid://82391233844083",
+    [68] = "rbxassetid://107466338628922",
+    [69] = "rbxassetid://73591054122949",
+    [70] = "rbxassetid://81863088331490",
+    [71] = "rbxassetid://95953467976410",
+    [72] = "rbxassetid://99918823833061",
+    [73] = "rbxassetid://101619232710719",
+    [74] = "rbxassetid://110179893753920",
+    [75] = "rbxassetid://76313417345310",
+    [76] = "rbxassetid://95882483224967",
+    [77] = "rbxassetid://118519514721679",
+    [78] = "rbxassetid://76044993019461",
+    [79] = "rbxassetid://79755988827638",
+    [80] = "rbxassetid://90256670799256",
+    [81] = "rbxassetid://84535120874433",
+    [82] = "rbxassetid://82677169603780",
+    [83] = "rbxassetid://96551438330305",
+    [84] = "rbxassetid://130889422436840",
+    [85] = "rbxassetid://81977842240827",
+    [86] = "rbxassetid://128378588913438",
+    [87] = "rbxassetid://125620095924248",
+    [88] = "rbxassetid://75112916891781",
+    [89] = "rbxassetid://139190736242961",
+    [90] = "rbxassetid://126224024814041",
+    [91] = "rbxassetid://131700075770399",
+    [92] = "rbxassetid://109472972295650",
+    [93] = "rbxassetid://114380945877348",
+    [94] = "rbxassetid://81096060190246",
+    [95] = "rbxassetid://88685561059859",
+    [96] = "rbxassetid://96707128495207",
+    [97] = "rbxassetid://131155209100892",
+    [98] = "rbxassetid://138046436271033",
+    [99] = "rbxassetid://72170736460695",
+    [100] = "rbxassetid://128852460536951",
+    [101] = "rbxassetid://74490544790864",
+    [102] = "rbxassetid://104144776025147",
+    [103] = "rbxassetid://107525872628611",
+    [104] = "rbxassetid://130045447468838",
+    [105] = "rbxassetid://131050281657098",
+    [106] = "rbxassetid://78226410556910",
+    [107] = "rbxassetid://129714710030601",
+    [108] = "rbxassetid://99960222384255",
+    [109] = "rbxassetid://123405845991413",
+    [110] = "rbxassetid://132322766282397",
+    [111] = "rbxassetid://121707923012784",
+    [112] = "rbxassetid://117534542541325",
+    [113] = "rbxassetid://139433756169613",
+    [114] = "rbxassetid://87762222466961",
+    [115] = "rbxassetid://102335733018590",
+    [116] = "rbxassetid://125553732696566",
+    [117] = "rbxassetid://139340098080824",
+    [118] = "rbxassetid://126680076602012",
+    [119] = "rbxassetid://109920412394070",
+    [120] = "rbxassetid://118385218380772",
+    [121] = "rbxassetid://108367275962679",
+    [122] = "rbxassetid://87682738621136",
+    [123] = "rbxassetid://98566557991115",
+    [124] = "rbxassetid://72019834327939",
+    [125] = "rbxassetid://134012835610840",
+    [126] = "rbxassetid://82046616632489",
+    [127] = "rbxassetid://118501686390863",
+    [128] = "rbxassetid://78280412939374",
+    [129] = "rbxassetid://125665746556767",
+    [130] = "rbxassetid://84994011117393",
+    [131] = "rbxassetid://116446951057621",
+    [132] = "rbxassetid://106565063040361",
+    [133] = "rbxassetid://134661667647340",
+    [134] = "rbxassetid://74149522283600",
+    [135] = "rbxassetid://129899866302697",
+}
+
+local function fnFindCosmicFrameAssets()
+    return tCosmicFrameAssets
+end
+
+local function fnCosmicFrameEffect(oParent, tOpts)
+    tOpts = tOpts or {}
+    local tAssets = fnFindCosmicFrameAssets()
+    if not tAssets[0] then return fnGalaxyPan(oParent, tOpts) end
+
+    local nZIndex = tOpts.ZIndex or tOpts.GalaxyZIndex or (oParent.ZIndex + 1)
+    local nFrameRate = tOpts.FrameRate or tOpts.GalaxyFrameRate or tLibrary.GalaxyFrameRate
+    local oColor = tOpts.Color or tOpts.GalaxyColor or tLibrary.GalaxyColor
+    local nLastFrame = tOpts.LastFrame or tOpts.GalaxyLastFrame or 135
+    local nTransparency = tOpts.Transparency or tOpts.GalaxyTransparency or 0
+
+    oParent.ClipsDescendants = true
+    local oClip = fnCreate("Frame", { Parent = oParent, Name = "GalaxyEffect", BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, Size = UDim2.new(1, 0, 1, 0), ZIndex = nZIndex })
+    if tOpts.CornerRadius then fnCreate("UICorner", { Parent = oClip, CornerRadius = tOpts.CornerRadius }) end
+    local oImage = fnCreate("ImageLabel", { Parent = oClip, Name = "CosmicFrame", BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = tOpts.AnchorPoint or Vector2.new(0.5, 0.5), Position = tOpts.Position or UDim2.fromScale(0.5, 0.5), Size = tOpts.ImageSize or UDim2.fromScale(1, 1), Image = tAssets[0], ImageColor3 = oColor, ImageTransparency = nTransparency, ScaleType = tOpts.ScaleType or Enum.ScaleType.Crop, ZIndex = nZIndex })
+
+    task.spawn(function()
+        pcall(function()
+            local tPreload = {}
+            for i = 0, nLastFrame do
+                tPreload[#tPreload + 1] = tAssets[i]
+            end
+            game:GetService("ContentProvider"):PreloadAsync(tPreload)
+        end)
+    end)
+
+    local nCurrent = 0
+    local nElapsed = 0
+    local bEnabled = true
+    local cStep
+    cStep = oRunService.RenderStepped:Connect(function(nDelta)
+        if not bEnabled then return end
+        nElapsed += nDelta
+        local nStep = 1 / nFrameRate
+        while nElapsed >= nStep do
+            nElapsed -= nStep
+            nCurrent = (nCurrent + 1) % (nLastFrame + 1)
+            oImage.Image = tAssets[nCurrent]
+        end
+    end)
+
+    oClip.Destroying:Connect(function()
+        if cStep then cStep:Disconnect(); cStep = nil end
+    end)
+
+    local tControl = {}
+    function tControl:SetEnabled(bValue)
+        bEnabled = bValue ~= false
+        oClip.Visible = bEnabled
+    end
+    function tControl:SetFrameRate(nNewFrameRate)
+        nFrameRate = math.max(1, nNewFrameRate or nFrameRate)
+    end
+    function tControl:SetColor(oNewColor)
+        oImage.ImageColor3 = oNewColor
+    end
+    function tControl:Destroy()
+        if cStep then cStep:Disconnect(); cStep = nil end
+        for i, oControl in tLibrary.GalaxyEffects do
+            if oControl == tControl then
+                table.remove(tLibrary.GalaxyEffects, i)
+                break
+            end
+        end
+        if oClip.Parent then oClip:Destroy() end
+    end
+    table.insert(tLibrary.GalaxyEffects, tControl)
+    return tControl
+end
+
+function tLibrary:SetGalaxyFrameRate(nFrameRate)
+    tLibrary.GalaxyFrameRate = math.max(1, nFrameRate or tLibrary.GalaxyFrameRate)
+    for _, oEffect in tLibrary.GalaxyEffects do
+        oEffect:SetFrameRate(tLibrary.GalaxyFrameRate)
+    end
+end
+
+function tLibrary:SetGalaxyColor(oColor)
+    tLibrary.GalaxyColor = oColor or tLibrary.GalaxyColor
+    for _, oEffect in tLibrary.GalaxyEffects do
+        oEffect:SetColor(tLibrary.GalaxyColor)
+    end
+end
+
+local function fnNormalizeEffect(vEffect)
+    if type(vEffect) ~= "string" then return nil end
+    local sEffect = string.lower(vEffect)
+    if sEffect == "galaxy" then return "Galaxy" end
+    return nil
+end
+
+local function fnGetEffect(tProps)
+    local sEffect = fnNormalizeEffect(tProps.Effect or tProps.effect)
+    if sEffect then return sEffect end
+    if tProps.GalaxyEffect or tProps.galaxyeffect then return "Galaxy" end
+    return nil
+end
+
+local function fnEffectOptions(tProps, tBaseOpts)
+    local tOpts = {}
+    if tBaseOpts then for sKey, vValue in tBaseOpts do tOpts[sKey] = vValue end end
+    tOpts.FrameRate = tProps.EffectFrameRate or tProps.effectframerate or tProps.GalaxyFrameRate or tProps.galaxyframerate or tOpts.FrameRate
+    tOpts.Color = tProps.EffectColor or tProps.effectcolor or tProps.GalaxyColor or tProps.galaxycolor or tOpts.Color
+    return tOpts
+end
+
+local function fnApplyEffect(oParent, sEffect, tOpts)
+    if sEffect == "Galaxy" then
+        return fnCosmicFrameEffect(oParent, tOpts)
+    end
+    return nil
+end
+
+local function fnGetBindText(oBind)
+    if not oBind then return "None" end
+    if oBind == Enum.UserInputType.MouseButton1 then return "MB1" end
+    if oBind == Enum.UserInputType.MouseButton2 then return "MB2" end
+    if oBind == Enum.UserInputType.MouseButton3 then return "MB3" end
+    if oBind == Enum.KeyCode.Unknown then return "None" end
+    if typeof(oBind) == "EnumItem" then if oBind.Name == "MouseButton1" then return "MB1" end; if oBind.Name == "MouseButton2" then return "MB2" end; if oBind.Name == "MouseButton3" then return "MB3" end; return oBind.Name end
+    return "None"
+end
+
+local function fnMakeDraggable(oTopBar, oObject)
+    local bDragging = nil
+    local oDragInput = nil
+    local oDragStart = nil
+    local oStartPosition = nil
+    oTopBar.InputBegan:Connect(function(oInput)
+        if oInput.UserInputType == Enum.UserInputType.MouseButton1 or oInput.UserInputType == Enum.UserInputType.Touch then
+            bDragging = true; oDragStart = oInput.Position; oStartPosition = oObject.Position
+            oInput.Changed:Connect(function() if oInput.UserInputState == Enum.UserInputState.End then bDragging = false end end)
+        end
+    end)
+    oTopBar.InputChanged:Connect(function(oInput) if oInput.UserInputType == Enum.UserInputType.MouseMovement or oInput.UserInputType == Enum.UserInputType.Touch then oDragInput = oInput end end)
+    oUserInputService.InputChanged:Connect(function(oInput)
+        if oInput == oDragInput and bDragging then local oDelta = oInput.Position - oDragStart; oObject.Position = UDim2.new(oStartPosition.X.Scale, oStartPosition.X.Offset + oDelta.X, oStartPosition.Y.Scale, oStartPosition.Y.Offset + oDelta.Y) end
+    end)
+end
+
+function tLibrary:ClosePopups()
+    if tLibrary.ActivePopup then tLibrary.ActivePopup.Close(); tLibrary.ActivePopup = nil end
+end
+
+function tLibrary:SetTheme(tNewColors)
+    for sKey, vValue in tNewColors do if tConfig.Colors[sKey] then tConfig.Colors[sKey] = vValue end end
+    for _, tObjData in tLibrary.ThemeObjects do local oInstance, sProp, sColorKey = tObjData[1], tObjData[2], tObjData[3]; if oInstance.Parent then oInstance[sProp] = tConfig.Colors[sColorKey] end end
+    for _, fnFunc in tLibrary.DynamicUpdates do fnFunc() end
+end
+
+function tLibrary:GetTheme()
+    local tThemeCopy = {}
+    for sKey, vValue in tConfig.Colors do tThemeCopy[sKey] = vValue end
+    return tThemeCopy
+end
+
+function tLibrary:SetAnimationSpeed(nNewAnimationSpeed)
+    tLibrary.AnimationSpeed = nNewAnimationSpeed
+end
+
+function tLibrary:SetWindowKeybind(oKeyCode)
+    tLibrary.WindowKeybind = oKeyCode
+end
+
+oUserInputService.InputBegan:Connect(function(oInput, bProcessed)
+    if oInput.UserInputType == Enum.UserInputType.MouseButton1 or oInput.UserInputType == Enum.UserInputType.Touch then
+        if tLibrary.ActivePopup and tLibrary.ActivePopup.Element then
+            local oEle = tLibrary.ActivePopup.Element
+            local nMx, nMy = oInput.Position.X, oInput.Position.Y
+            local nPx, nPy = oEle.AbsolutePosition.X, oEle.AbsolutePosition.Y
+            local nSx, nSy = oEle.AbsoluteSize.X, oEle.AbsoluteSize.Y
+            if nMx < nPx or nMx > nPx + nSx or nMy < nPy or nMy > nPy + nSy then
+                local bInIgnore = false
+                if tLibrary.ActivePopup.Ignore then
+                    for _, oIgnore in tLibrary.ActivePopup.Ignore do
+                        local nIx, nIy = oIgnore.AbsolutePosition.X, oIgnore.AbsolutePosition.Y
+                        local nIsx, nIsy = oIgnore.AbsoluteSize.X, oIgnore.AbsoluteSize.Y
+                        if nMx >= nIx and nMx <= nIx + nIsx and nMy >= nIy and nMy <= nIy + nIsy then bInIgnore = true; break end
+                    end
+                end
+                if not bInIgnore then tLibrary:ClosePopups() end
+            end
+        end
+    end
+    if not bProcessed and tLibrary.WindowKeybind and oInput.KeyCode == tLibrary.WindowKeybind and tLibrary.MainFrame then
+        tLibrary.WindowVisible = not tLibrary.WindowVisible
+        if tLibrary.WindowVisible then
+            tLibrary.MainFrame.Visible = true
+            oTweenService:Create(tLibrary.MainFrame, fnAnim(0.2), {GroupTransparency = 0}):Play()
+        else
+            local oTween = oTweenService:Create(tLibrary.MainFrame, fnAnim(0.2), {GroupTransparency = 1})
+            oTween:Play()
+            task.spawn(function()
+                oTween.Completed:Wait()
+                if not tLibrary.WindowVisible then tLibrary.MainFrame.Visible = false end
+            end)
+        end
+    end
+end)
+
+function tLibrary:Window(vNameOrIcon)
+    local oScreenGui = fnCreate("ScreenGui", { Name = "Seraph", Parent = game.CoreGui, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ResetOnSpawn = false, IgnoreGuiInset = true })
+    
+    local oMainFrame = fnCreate("CanvasGroup", { Name = "MainFrame", Parent = oScreenGui, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0.9, 0, 0.9, 0), GroupTransparency = 0 }, {BackgroundColor3 = "PanelBg"})
+    fnCreate("UISizeConstraint", { Parent = oMainFrame, MaxSize = Vector2.new(800, 600), MinSize = Vector2.new(400, 300) })
+    tLibrary.MainFrame = oMainFrame
+    fnCreate("UICorner", { Parent = oMainFrame, CornerRadius = UDim.new(0, 3) })
+    fnCreate("UIStroke", { Parent = oMainFrame, Thickness = 1 }, {Color = "MainBg"})
+
+    local oTopBar = fnCreate("Frame", { Name = "TopBar", Parent = oMainFrame, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 48) }, {BackgroundColor3 = "MainBg"})
+    fnMakeDraggable(oTopBar, oMainFrame)
+    
+    if tostring(vNameOrIcon):find("rbxassetid") then
+        fnCreate("ImageLabel", { Parent = oTopBar, BackgroundTransparency = 1, Size = UDim2.new(0, 32, 0, 32), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 15, 0.5, 0), Image = vNameOrIcon, ScaleType = Enum.ScaleType.Fit }, {ImageColor3 = "Accent"})
+    else
+        fnCreate("TextLabel", { Parent = oTopBar, BackgroundTransparency = 1, Position = UDim2.new(0, 20, 0, 0), Size = UDim2.new(0, 100, 1, 0), FontFace = tConfig.Font, Text = tostring(vNameOrIcon or "F/"), TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left }, {TextColor3 = "Accent"})
+    end
+
+    local oTabContainer = fnCreate("Frame", { Parent = oTopBar, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, -20, 1, 0) })
+    fnCreate("UIListLayout", { Parent = oTabContainer, FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5) }) 
+
+    local oBody = fnCreate("Frame", { Parent = oMainFrame, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 48), Size = UDim2.new(1, 0, 1, -48) })
+    
+    local oSidebarArea = fnCreate("Frame", { Parent = oBody, BackgroundTransparency = 1, Position = UDim2.new(0, 15, 0, 15), Size = UDim2.new(0, 140, 1, -30) })
+    fnCreate("TextLabel", { Parent = oSidebarArea, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), FontFace = tConfig.Font, Text = "CATEGORIES", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left }, {TextColor3 = "TextMain"})
+    local oSidebarList = fnCreate("ScrollingFrame", { Parent = oSidebarArea, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 25), Size = UDim2.new(1, 0, 1, -25), ScrollBarThickness = 0, CanvasSize = UDim2.new(0,0,0,0), AutomaticCanvasSize = Enum.AutomaticSize.Y })
+    fnCreate("UIListLayout", { Parent = oSidebarList, Padding = UDim.new(0, 10) })
+
+    local oContentArea = fnCreate("Frame", { Parent = oBody, BackgroundTransparency = 1, Position = UDim2.new(0, 165, 0, 15), Size = UDim2.new(1, -180, 1, -30) })
+    fnCreate("TextLabel", { Parent = oContentArea, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), FontFace = tConfig.Font, Text = "FEATURES", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left }, {TextColor3 = "TextMain"})
+    local oSectionContainer = fnCreate("ScrollingFrame", { Parent = oContentArea, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 25), Size = UDim2.new(1, 0, 1, -25), ScrollBarThickness = 2, CanvasSize = UDim2.new(0,0,0,0), AutomaticCanvasSize = Enum.AutomaticSize.Y }, {ScrollBarImageColor3 = "Border"})
+    fnCreate("UIListLayout", { Parent = oSectionContainer, Padding = UDim.new(0, 10) })
+
+    local oContentFadeOverlay = fnCreate("Frame", { Parent = oContentArea, Name = "ContentFadeOverlay", Size = UDim2.new(1, 0, 1, -25), Position = UDim2.new(0, 0, 0, 25), ZIndex = 1000, BackgroundTransparency = 1, Visible = false, BorderSizePixel = 0 }, {BackgroundColor3 = "PanelBg"})
+    local oTabFadeOverlay = fnCreate("Frame", { Parent = oBody, Name = "TabFadeOverlay", Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(0, 0, 0, 0), ZIndex = 2000, BackgroundTransparency = 1, Visible = false, BorderSizePixel = 0 }, {BackgroundColor3 = "PanelBg"})
+
+    local tWindowFunctions = {}
+    local bFirstTab = true
+    local tCurrentActiveSections = nil
+    local bIsAnimatingTab = false
+
+    function tWindowFunctions:AddTab(tIconAsset)
+        local oTabButton = fnCreate("ImageButton", { Parent = oTabContainer, BackgroundTransparency = 1, Size = UDim2.new(0, 32, 0, 32), Image = "", AutoButtonColor = false }, {BackgroundColor3 = "PanelBg"})
+        fnCreate("UICorner", { Parent = oTabButton, CornerRadius = UDim.new(0, 4) })
+        local oIconImg = fnCreate("ImageLabel", { Parent = oTabButton, BackgroundTransparency = 1, Size = UDim2.new(0, 20, 0, 20), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Image = tIconAsset[1] or "rbxassetid://10734962600" }, {ImageColor3 = "TextMain"})
+
+        local tTabFunctions = {}
+        local tCategories = {} 
+        local tTabSubCategories = {} 
+        local bIsThisTabActive = bFirstTab
+        local bTabFirstSubCategory = true
+        local fnActiveSubAction = nil 
+
+        table.insert(tLibrary.DynamicUpdates, function() if bIsThisTabActive then oIconImg.ImageColor3 = tConfig.Colors.TextLight else oIconImg.ImageColor3 = tConfig.Colors.TextMain end end)
+
+        local function fnActivateTab()
+            if bIsAnimatingTab then return end
+            tLibrary:ClosePopups()
+            for _, oBtn in oTabContainer:GetChildren() do 
+                if oBtn:IsA("ImageButton") then 
+                    oTweenService:Create(oBtn, fnAnim(0.2), {BackgroundTransparency = 1}):Play()
+                    local oInnerIcon = oBtn:FindFirstChild("ImageLabel")
+                    if oInnerIcon then oTweenService:Create(oInnerIcon, fnAnim(0.2), {ImageColor3 = tConfig.Colors.TextMain}):Play() end
+                end 
+            end
+            oTweenService:Create(oTabButton, fnAnim(0.2), {BackgroundTransparency = 1}):Play() 
+            oTweenService:Create(oIconImg, fnAnim(0.2), {ImageColor3 = tConfig.Colors.TextLight}):Play()
+
+            task.spawn(function()
+                bIsAnimatingTab = true
+                oTabFadeOverlay.Visible = true
+                local oOutTween = oTweenService:Create(oTabFadeOverlay, fnAnim(0.12), {BackgroundTransparency = 0}); oOutTween:Play(); oOutTween.Completed:Wait()
+                for _, oChild in oSidebarList:GetChildren() do if oChild:IsA("Frame") then oChild.Visible = false end end
+                for _, oCat in tCategories do oCat.Visible = true end
+                if fnActiveSubAction then fnActiveSubAction(true) else for _, oChild in oSectionContainer:GetChildren() do if oChild:IsA("Frame") then oChild.Visible = false end end end
+                local oInTween = oTweenService:Create(oTabFadeOverlay, fnAnim(0.12), {BackgroundTransparency = 1}); oInTween:Play(); oInTween.Completed:Wait()
+                oTabFadeOverlay.Visible = false; bIsAnimatingTab = false
+            end)
+        end
+
+        oTabButton.MouseButton1Click:Connect(fnActivateTab)
+        if bFirstTab then bFirstTab = false; oIconImg.ImageColor3 = tConfig.Colors.TextLight end
+
+        function tTabFunctions:AddCategory(sCatName)
+            local oCategoryFrame = fnCreate("Frame", { Parent = oSidebarList, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = bIsThisTabActive, BorderSizePixel = 0 }, {BackgroundColor3 = "SectionBg"})
+            fnCreate("UICorner", {Parent = oCategoryFrame, CornerRadius = UDim.new(0, 4)})
+            fnCreate("UIStroke", {Parent = oCategoryFrame, Thickness = 1}, {Color = "Border"})
+            table.insert(tCategories, oCategoryFrame)
+
+            local oCatHeader = fnCreate("TextButton", { Parent = oCategoryFrame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), FontFace = tConfig.Font, Text = "  " .. sCatName, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false }, {TextColor3 = "TextLight"})
+            local oCatIcon = fnCreate("ImageLabel", { Parent = oCatHeader, BackgroundTransparency = 1, Size = UDim2.new(0, 16, 0, 16), Position = UDim2.new(1, -22, 0.5, -8), Image = tConfig.ChevronImage, Rotation = 0 }, {ImageColor3 = "TextMain"})
+            local oSubCatContainer = fnCreate("Frame", { Parent = oCategoryFrame, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 30), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ClipsDescendants = true, Visible = true })
+            fnCreate("UIListLayout", { Parent = oSubCatContainer, Padding = UDim.new(0, 2) })
+            fnCreate("UIPadding", { Parent = oSubCatContainer, PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) })
+
+            local bCatOpen = true
+            oCatHeader.MouseButton1Click:Connect(function() bCatOpen = not bCatOpen; oSubCatContainer.Visible = bCatOpen; oTweenService:Create(oCatIcon, fnAnim(0.2), {Rotation = bCatOpen and 0 or -90}):Play() end)
+
+            local tCategoryFunctions = {}
+
+            function tCategoryFunctions:AddSubCategory(sSubCatName)
+                local oSubButton = fnCreate("TextButton", { Parent = oSubCatContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), FontFace = tConfig.Font, Text = "  " .. sSubCatName, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false }, {TextColor3 = "TextMain"})
+                fnCreate("UICorner", {Parent = oSubButton, CornerRadius = UDim.new(0, 3)})
+                local oActiveBorder = fnCreate("Frame", { Parent = oSubButton, BorderSizePixel = 0, Size = UDim2.new(0, 2, 1, 0), Visible = false }, {BackgroundColor3 = "Accent"})
+
+                local tSubFunctions = {}
+                local tAssociatedSections = {}
+                local tSubState = {bIsActive = false, oButton = oSubButton, oActiveBorder = oActiveBorder}
+                table.insert(tTabSubCategories, tSubState)
+
+                table.insert(tLibrary.DynamicUpdates, function()
+                    if tSubState.bIsActive then
+                        oSubButton.TextColor3 = tConfig.Colors.TextLight; oSubButton.BackgroundTransparency = 0.95; oSubButton.BackgroundColor3 = Color3.new(1,1,1); oActiveBorder.Visible = true
+                    else
+                        oSubButton.TextColor3 = tConfig.Colors.TextMain; oSubButton.BackgroundTransparency = 1; oActiveBorder.Visible = false
+                    end
+                end)
+
+                local function fnSelectSubCategory(bNoFade)
+                    tLibrary:ClosePopups()
+                    fnActiveSubAction = fnSelectSubCategory
+                    tCurrentActiveSections = tAssociatedSections
+                    
+                    for _, tState in tTabSubCategories do
+                        tState.bIsActive = false; oTweenService:Create(tState.oButton, fnAnim(0.2), {BackgroundTransparency = 1, TextColor3 = tConfig.Colors.TextMain}):Play(); tState.oActiveBorder.Visible = false
+                    end
+                    
+                    tSubState.bIsActive = true; oTweenService:Create(oSubButton, fnAnim(0.2), {BackgroundTransparency = 0.95, BackgroundColor3 = Color3.new(1,1,1), TextColor3 = tConfig.Colors.TextLight}):Play(); oActiveBorder.Visible = true
+
+                    if not bNoFade then
+                        task.spawn(function()
+                            oContentFadeOverlay.Visible = true
+                            local oOutTween = oTweenService:Create(oContentFadeOverlay, fnAnim(0.12), {BackgroundTransparency = 0}); oOutTween:Play(); oOutTween.Completed:Wait()
+                            if tCurrentActiveSections == tAssociatedSections then
+                                for _, oChild in oSectionContainer:GetChildren() do if oChild:IsA("Frame") then oChild.Visible = false end end
+                                for _, oSection in tAssociatedSections do oSection.Visible = true end
+                                local oInTween = oTweenService:Create(oContentFadeOverlay, fnAnim(0.12), {BackgroundTransparency = 1}); oInTween:Play(); oInTween.Completed:Wait()
+                                if tCurrentActiveSections == tAssociatedSections then oContentFadeOverlay.Visible = false end
+                            end
+                        end)
+                    else
+                        oContentFadeOverlay.Visible = false
+                        for _, oChild in oSectionContainer:GetChildren() do if oChild:IsA("Frame") then oChild.Visible = false end end
+                        for _, oSection in tAssociatedSections do oSection.Visible = true end
+                    end
+                end
+
+                oSubButton.MouseButton1Click:Connect(function() fnSelectSubCategory(false) end)
+
+                if bTabFirstSubCategory then fnActiveSubAction = fnSelectSubCategory; bTabFirstSubCategory = false; if bIsThisTabActive then fnSelectSubCategory(true) end end
+
+                function tSubFunctions:AddSection(sSectionName)
+                    local oSectionFrame = fnCreate("Frame", { Parent = oSectionContainer, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, BorderSizePixel = 0 }, {BackgroundColor3 = "SectionBg"})
+                    fnCreate("UICorner", {Parent = oSectionFrame, CornerRadius = UDim.new(0, 4)})
+                    fnCreate("UIStroke", {Parent = oSectionFrame, Thickness = 1}, {Color = "Border"})
+                    table.insert(tAssociatedSections, oSectionFrame)
+                    
+                    if tSubState.bIsActive then oSectionFrame.Visible = true end
+
+                    local oHeaderBtn = fnCreate("TextButton", { Parent = oSectionFrame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Text = "  " .. sSectionName, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false }, {TextColor3 = "TextMain"})
+                    local oSecIcon = fnCreate("ImageLabel", { Parent = oHeaderBtn, BackgroundTransparency = 1, Size = UDim2.new(0, 16, 0, 16), Position = UDim2.new(1, -22, 0.5, -8), Image = tConfig.ChevronImage, Rotation = 0 }, {ImageColor3 = "TextMain"}) 
+                    fnCreate("Frame", { Parent = oSectionFrame, BorderSizePixel = 0, Position = UDim2.new(0,0,0,30), Size = UDim2.new(1, 0, 0, 1) }, {BackgroundColor3 = "Separator"})
+
+                    local oElementsContainer = fnCreate("Frame", { Parent = oSectionFrame, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 35), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ClipsDescendants = false })
+                    fnCreate("UIListLayout", { Parent = oElementsContainer, Padding = UDim.new(0, 8) })
+                    fnCreate("UIPadding", { Parent = oSectionFrame, PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) })
+
+                    local bSecOpen = true
+                    oHeaderBtn.MouseButton1Click:Connect(function() bSecOpen = not bSecOpen; oElementsContainer.Visible = bSecOpen; oTweenService:Create(oSecIcon, fnAnim(0.2), {Rotation = bSecOpen and 0 or -90}):Play() end)
+
+                    local tSectionFunctions = {}
+
+                    local function fnAttachAddons(tFunctionsObj, oRightSideContainer, fnParentToggleFunc, bIsLabel)
+                        function tFunctionsObj:Colorpicker(tColProps)
+                            local oCurrentColor = tColProps.Default or Color3.new(1,1,1)
+                            local nCurrentAlpha = 1
+                            local tHSV = {Color3.toHSV(oCurrentColor)}
+
+                            local oColorBtn = fnCreate("TextButton", { Parent = oRightSideContainer, Text = "", Size = UDim2.new(0, 25, 0, 12), BackgroundColor3 = oCurrentColor, BorderSizePixel = 1, AutoButtonColor = false, LayoutOrder = 1 }, {BorderColor3 = "Border"})
+                            local oPickerFrame = fnCreate("Frame", { Parent = oScreenGui, Name = "ColorPickerPopup", BorderSizePixel = 1, Size = UDim2.new(0, 220, 0, 190), Visible = false, ZIndex = 3000 }, {BackgroundColor3 = "PanelBg", BorderColor3 = "Border"})
+                            fnCreate("UIStroke", { Parent = oPickerFrame, Thickness = 2 }, {Color = "Border"})
+                            
+                            local oColorMap = fnCreate("TextButton", { Parent = oPickerFrame, Position = UDim2.new(0, 10, 0, 10), Size = UDim2.new(1, -20, 0, 130), BackgroundColor3 = Color3.fromHSV(tHSV[1], 1, 1), AutoButtonColor = false, Text = "", ZIndex = 3001 })
+                            local oSatOverlay = fnCreate("Frame", {Parent = oColorMap, Size = UDim2.new(1,0,1,0), BackgroundColor3=Color3.new(1,1,1), ZIndex=3002, BorderSizePixel=0})
+                            local oSatGradient = fnCreate("UIGradient", {Parent = oSatOverlay, Transparency = NumberSequence.new{NumberSequenceKeypoint.new(0,0), NumberSequenceKeypoint.new(1,1)}})
+                            local oValOverlay = fnCreate("Frame", {Parent = oColorMap, Size = UDim2.new(1,0,1,0), BackgroundColor3=Color3.new(0,0,0), ZIndex=3003, BorderSizePixel=0})
+                            local oValGradient = fnCreate("UIGradient", {Parent = oValOverlay, Rotation = 90, Transparency = NumberSequence.new{NumberSequenceKeypoint.new(0,1), NumberSequenceKeypoint.new(1,0)}})
+                            local oMapMarker = fnCreate("ImageLabel", { Parent = oColorMap, Size = UDim2.new(0, 12, 0, 12), BackgroundTransparency = 1, Image = tConfig.PickerCursor, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(tHSV[2], 0, 1-tHSV[3], 0), ZIndex = 3004 })
+
+                            local oHueBar = fnCreate("TextButton", { Parent = oPickerFrame, Position = UDim2.new(0, 10, 0, 150), Size = UDim2.new(1, -20, 0, 10), BackgroundColor3 = Color3.new(1,1,1), AutoButtonColor = false, Text = "", ZIndex = 3001 })
+                            fnCreate("UIGradient", { Parent = oHueBar, Color = ColorSequence.new{ColorSequenceKeypoint.new(0, Color3.fromRGB(255,0,0)),ColorSequenceKeypoint.new(0.16, Color3.fromRGB(255,255,0)),ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0,255,0)),ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0,255,255)),ColorSequenceKeypoint.new(0.66, Color3.fromRGB(0,0,255)),ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255,0,255)),ColorSequenceKeypoint.new(1, Color3.fromRGB(255,0,0))} })
+                            local oHueMarker = fnCreate("Frame", { Parent = oHueBar, Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.new(1,1,1), BorderSizePixel = 0, ZIndex = 3002, Position = UDim2.new(tHSV[1], 0, 0, 0) })
+
+                            local oAlphaBar = fnCreate("TextButton", { Parent = oPickerFrame, Position = UDim2.new(0, 10, 0, 170), Size = UDim2.new(1, -20, 0, 10), BackgroundColor3 = Color3.new(1,1,1), AutoButtonColor = false, Text = "", ZIndex = 3001 })
+                            fnCreate("ImageLabel", { Parent = oAlphaBar, Size = UDim2.new(1,0,1,0), BackgroundTransparency=1, Image="rbxassetid://138299238074834", ScaleType=Enum.ScaleType.Tile, TileSize=UDim2.new(0,10,0,10), ZIndex=3001 })
+                            local oAlphaGradient = fnCreate("UIGradient", { Parent = fnCreate("Frame", {Parent=oAlphaBar, Size=UDim2.new(1,0,1,0), BackgroundColor3=oCurrentColor, ZIndex=3002}), Transparency = NumberSequence.new{NumberSequenceKeypoint.new(0,0), NumberSequenceKeypoint.new(1,1)} })
+                            local oAlphaMarker = fnCreate("Frame", { Parent = oAlphaBar, Size = UDim2.new(0, 2, 1, 0), BackgroundColor3 = Color3.new(1,1,1), BorderSizePixel = 0, ZIndex = 3003, Position = UDim2.new(nCurrentAlpha, 0, 0, 0) })
+
+                            local function fnUpdateVisuals()
+                                oColorBtn.BackgroundColor3 = oCurrentColor; oColorMap.BackgroundColor3 = Color3.fromHSV(tHSV[1], 1, 1); oAlphaGradient.Parent.BackgroundColor3 = oCurrentColor
+                                oTweenService:Create(oMapMarker, fnAnim(0.08), {Position = UDim2.new(tHSV[2], 0, 1-tHSV[3], 0)}):Play(); oTweenService:Create(oHueMarker, fnAnim(0.08), {Position = UDim2.new(tHSV[1], 0, 0, 0)}):Play(); oTweenService:Create(oAlphaMarker, fnAnim(0.08), {Position = UDim2.new(nCurrentAlpha, 0, 0, 0)}):Play()
+                                if tColProps.Callback then tColProps.Callback(oCurrentColor) end
+                            end
+
+                            local function fnHandleInput(oGuiObj, sType, oInitInput)
+                                local function update(inputVec)
+                                    local nMaxX, nMaxY = oGuiObj.AbsoluteSize.X, oGuiObj.AbsoluteSize.Y
+                                    local nPx, nPy = math.clamp(inputVec.X - oGuiObj.AbsolutePosition.X, 0, nMaxX), math.clamp(inputVec.Y - oGuiObj.AbsolutePosition.Y, 0, nMaxY)
+                                    local nX, nY = nPx/nMaxX, nPy/nMaxY
+                                    if sType == "Map" then tHSV[2]=nX; tHSV[3]=1-nY elseif sType == "Hue" then tHSV[1]=nX elseif sType == "Alpha" then nCurrentAlpha=nX end
+                                    oCurrentColor = Color3.fromHSV(tHSV[1], tHSV[2], tHSV[3]); fnUpdateVisuals()
+                                end
+                                update(oInitInput.Position)
+                                local cMove = oUserInputService.InputChanged:Connect(function(oMove)
+                                    if oMove.UserInputType == Enum.UserInputType.MouseMovement or oMove.UserInputType == Enum.UserInputType.Touch then update(oMove.Position) end
+                                end)
+                                local cEnd; cEnd = oUserInputService.InputEnded:Connect(function(oEnd)
+                                    if oEnd.UserInputType == Enum.UserInputType.MouseButton1 or oEnd.UserInputType == Enum.UserInputType.Touch then cMove:Disconnect(); cEnd:Disconnect() end
+                                end)
+                            end
+
+                            oColorMap.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then fnHandleInput(oColorMap, "Map", i) end end)
+                            oHueBar.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then fnHandleInput(oHueBar, "Hue", i) end end)
+                            oAlphaBar.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then fnHandleInput(oAlphaBar, "Alpha", i) end end)
+                            
+                            oColorBtn.MouseButton1Click:Connect(function()
+                                if oPickerFrame.Visible then 
+                                    oPickerFrame.Visible = false; tLibrary.ActivePopup = nil 
+                                else 
+                                    tLibrary:ClosePopups(); 
+                                    tLibrary.ActivePopup = {Element = oPickerFrame, Ignore = {oColorBtn}, Close = function() oPickerFrame.Visible = false end}; 
+                                    local nPx = oColorBtn.AbsolutePosition.X - 200
+                                    local nPy = oColorBtn.AbsolutePosition.Y + 20
+                                    
+                                    if nPx < 0 then nPx = oColorBtn.AbsolutePosition.X + oColorBtn.AbsoluteSize.X + 10 end
+                                    if nPy + 190 > oScreenGui.AbsoluteSize.Y then nPy = oScreenGui.AbsoluteSize.Y - 195 end
+                                    
+                                    oPickerFrame.Position = UDim2.new(0, nPx, 0, nPy)
+                                    oPickerFrame.Visible = true; 
+                                end
+                            end)
+                            
+                            oMapMarker.Position = UDim2.new(tHSV[2], 0, 1-tHSV[3], 0); oHueMarker.Position = UDim2.new(tHSV[1], 0, 0, 0); oAlphaMarker.Position = UDim2.new(nCurrentAlpha, 0, 0, 0)
+                            
+                            local tCPFunctions = {}
+                            function tCPFunctions:SetValue(oVal) oCurrentColor = oVal; tHSV = {Color3.toHSV(oCurrentColor)}; fnUpdateVisuals() end
+                            function tCPFunctions:GetValue() return oCurrentColor end
+                            if tColProps.Flag then tLibrary.Flags[tColProps.Flag] = tCPFunctions end
+                            
+                            return tFunctionsObj
+                        end
+
+                        function tFunctionsObj:Bind(tBindProps)
+                            local oCurrentBind = tBindProps.Default
+                            local sCurrentMode = tBindProps.Type or "Hold"
+
+                            local oBindFrame = fnCreate("Frame", { Parent = oRightSideContainer, BackgroundTransparency = 1, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 10 })
+                            fnCreate("UIListLayout", { Parent = oBindFrame, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 4) })
+                            
+                            local oModeBtn = nil
+                            if not bIsLabel then
+                                oModeBtn = fnCreate("TextButton", { Parent = oBindFrame, BorderSizePixel = 0, Size = UDim2.new(0, 0, 0, 14), AutomaticSize = Enum.AutomaticSize.X, Text = sCurrentMode, FontFace = tConfig.Font, TextSize = 10, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg", BorderColor3 = "Border", TextColor3 = "TextMain"})
+                                fnCreate("UIPadding", { Parent = oModeBtn, PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) })
+                                oModeBtn.MouseButton1Click:Connect(function()
+                                    if tLibrary.ActivePopup then tLibrary:ClosePopups() end
+                                    local oModeDrop = fnCreate("Frame", { Parent = oScreenGui, BorderSizePixel = 1, Size = UDim2.new(0, oModeBtn.AbsoluteSize.X, 0, 60), Visible = true, ZIndex = 3000 }, {BackgroundColor3 = "ElementBg", BorderColor3 = "Border"})
+                                    fnCreate("UIListLayout", {Parent = oModeDrop}); 
+                                    
+                                    local nMaxH = 60
+                                    local nY = oModeBtn.AbsolutePosition.Y + oModeBtn.AbsoluteSize.Y + 2
+                                    if nY + nMaxH > oScreenGui.AbsoluteSize.Y then nY = oModeBtn.AbsolutePosition.Y - nMaxH - 2 end
+                                    oModeDrop.Position = UDim2.new(0, oModeBtn.AbsolutePosition.X, 0, nY)
+                                    
+                                    local tModes = {"Hold", "Toggle", "Always"}
+                                    for _, sMode in tModes do
+                                        local oMBtn = fnCreate("TextButton", { Parent = oModeDrop, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), Text = sMode, FontFace = tConfig.Font, TextSize = 10, ZIndex = 3002, AutoButtonColor = false }, {TextColor3 = (sMode == sCurrentMode and "TextLight" or "TextMain")})
+                                        oMBtn.MouseButton1Click:Connect(function() sCurrentMode = sMode; oModeBtn.Text = sMode; oModeDrop:Destroy(); tLibrary.ActivePopup = nil; if fnParentToggleFunc then if sCurrentMode == "Always" then fnParentToggleFunc(true) else fnParentToggleFunc(tFunctionsObj:GetValue()) end end end)
+                                    end
+                                    tLibrary.ActivePopup = {Element = oModeDrop, Ignore = {oModeBtn}, Close = function() oModeDrop:Destroy() end}
+                                end)
+                            end
+
+                            local oKeyBtn = fnCreate("TextButton", { Parent = oBindFrame, BorderSizePixel = 0, Size = UDim2.new(0, 0, 0, 14), AutomaticSize = Enum.AutomaticSize.X, Text = fnGetBindText(oCurrentBind), FontFace = tConfig.Font, TextSize = 10, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg", BorderColor3 = "Border", TextColor3 = "TextMain"})
+                            fnCreate("UIPadding", { Parent = oKeyBtn, PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) })
+
+                            local bBinding = false
+                            oKeyBtn.MouseButton1Click:Connect(function()
+                                if bBinding then return end; bBinding = true; oKeyBtn.Text = "..."
+                                local cInputCon; cInputCon = oUserInputService.InputBegan:Connect(function(oInput)
+                                    if oInput.UserInputType == Enum.UserInputType.Keyboard then 
+                                        if oInput.KeyCode == Enum.KeyCode.Escape then oCurrentBind = nil; oKeyBtn.Text = "None" 
+                                        else oCurrentBind = oInput.KeyCode; oKeyBtn.Text = oInput.KeyCode.Name end; 
+                                        bBinding = false; cInputCon:Disconnect() 
+                                        if bIsLabel and tBindProps.Callback then tBindProps.Callback(oCurrentBind) end
+                                    elseif oInput.UserInputType == Enum.UserInputType.MouseButton1 or oInput.UserInputType == Enum.UserInputType.MouseButton2 or oInput.UserInputType == Enum.UserInputType.MouseButton3 then 
+                                        oCurrentBind = oInput.UserInputType; oKeyBtn.Text = fnGetBindText(oInput.UserInputType); 
+                                        bBinding = false; cInputCon:Disconnect() 
+                                        if bIsLabel and tBindProps.Callback then tBindProps.Callback(oCurrentBind) end
+                                    end
+                                end)
+                            end)
+                            
+                            if not bIsLabel then
+                                oUserInputService.InputBegan:Connect(function(oInput)
+                                    if not bBinding and oCurrentBind and (oInput.KeyCode == oCurrentBind or oInput.UserInputType == oCurrentBind) then if fnParentToggleFunc then if sCurrentMode == "Toggle" then fnParentToggleFunc(not tFunctionsObj:GetValue()) elseif sCurrentMode == "Hold" then fnParentToggleFunc(true) end else if tBindProps.Callback then tBindProps.Callback() end end end
+                                end)
+                                oUserInputService.InputEnded:Connect(function(oInput)
+                                    if not bBinding and oCurrentBind and (oInput.KeyCode == oCurrentBind or oInput.UserInputType == oCurrentBind) then if fnParentToggleFunc and sCurrentMode == "Hold" then fnParentToggleFunc(false) end end
+                                end)
+                                if fnParentToggleFunc and sCurrentMode == "Always" then fnParentToggleFunc(true) end
+                            end
+                            
+                            local tBindFunctions = {}
+                            function tBindFunctions:SetValue(oVal) oCurrentBind = oVal; oKeyBtn.Text = fnGetBindText(oCurrentBind) end
+                            function tBindFunctions:GetValue() return oCurrentBind end
+                            if tBindProps.Flag then tLibrary.Flags[tBindProps.Flag] = tBindFunctions end
+
+                            return tFunctionsObj
+                        end
+                    end
+
+                    function tSectionFunctions:Button(tProps)
+                        local oButtonFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26) })
+                        fnCreate("UIListLayout", { Parent = oButtonFrame, FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5) })
+                        
+                        local tButtonsInGroup = {}
+                        local tButtonFunctions = {}
+
+                        local function fnAddButton(tBtnProps)
+                            local oBtn = fnCreate("TextButton", { Parent = oButtonFrame, BorderSizePixel = 0, FontFace = tConfig.Font, Text = tBtnProps.Title, TextSize = 12, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg", TextColor3 = "TextMain"})
+                            fnCreate("UICorner", { Parent = oBtn, CornerRadius = UDim.new(0, 4) })
+                            local sEffect = fnGetEffect(tBtnProps)
+                            if sEffect then
+                                oBtn.BackgroundTransparency = 1
+                                fnApplyEffect(oBtn, sEffect, fnEffectOptions(tBtnProps, { CornerRadius = UDim.new(0, 4), ZIndex = oBtn.ZIndex }))
+                            end
+                            -- local oStroke = fnCreate("UIStroke", { Parent = oBtn, Thickness = 1 }, {Color = "Border"})
+                            
+                            oBtn.MouseEnter:Connect(function() oTweenService:Create(oBtn, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextLight}):Play(); end)
+                            oBtn.MouseLeave:Connect(function() oTweenService:Create(oBtn, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextMain}):Play(); end)
+                            oBtn.MouseButton1Click:Connect(function() local oClickTween = oTweenService:Create(oBtn, fnAnim(0.1), {BackgroundColor3 = tConfig.Colors.SectionBg}); oClickTween:Play(); oClickTween.Completed:Wait(); oTweenService:Create(oBtn, fnAnim(0.1), {BackgroundColor3 = tConfig.Colors.ElementBg}):Play(); if tBtnProps.Callback then tBtnProps.Callback() end end)
+
+                            table.insert(tButtonsInGroup, oBtn)
+
+                            local nTotalPadding = (#tButtonsInGroup - 1) * 5
+                            local nOffset = - (nTotalPadding / #tButtonsInGroup)
+                            
+                            for _, b in tButtonsInGroup do
+                                b.Size = UDim2.new(1 / #tButtonsInGroup, nOffset, 1, 0)
+                            end
+
+                            if tBtnProps.Flag then 
+                                tLibrary.Flags[tBtnProps.Flag] = {
+                                    SetValue = function(_, oVal) oBtn.Text = tostring(oVal) end,
+                                    GetValue = function() return oBtn.Text end
+                                }
+                            end
+
+                            return tButtonFunctions
+                        end
+
+                        function tButtonFunctions:Button(tNewProps)
+                            return fnAddButton(tNewProps)
+                        end
+
+                        function tButtonFunctions:SetValue(oVal) tButtonsInGroup[1].Text = tostring(oVal) end
+                        function tButtonFunctions:GetValue() return tButtonsInGroup[1].Text end
+
+                        return fnAddButton(tProps)
+                    end
+
+                    function tSectionFunctions:Label(tProps)
+                        local oLabelFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20) })
+                        local oTitle = fnCreate("TextLabel", { Parent = oLabelFrame, BackgroundTransparency = 1, Text = tProps.Title, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 1, 0) }, {TextColor3 = "TextMain"})
+                        local oRightSide = fnCreate("Frame", { Parent = oLabelFrame, BackgroundTransparency = 1, Size = UDim2.new(0, 0, 1, 0), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0) })
+                        local oRightLayout = fnCreate("UIListLayout", { Parent = oRightSide, FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder })
+                        oRightLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() oRightSide.Size = UDim2.new(0, oRightLayout.AbsoluteContentSize.X, 1, 0) end)
+
+                        local tLabelFunctions = {}
+                        function tLabelFunctions:SetValue(oVal) oTitle.Text = tostring(oVal) end
+                        function tLabelFunctions:GetValue() return oTitle.Text end
+                        
+                        fnAttachAddons(tLabelFunctions, oRightSide, nil, true)
+                        if tProps.Flag then tLibrary.Flags[tProps.Flag] = tLabelFunctions end
+                        return tLabelFunctions
+                    end
+
+                    function tSectionFunctions:Textbox(tProps)
+                        local oTextboxFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26) })
+                        fnCreate("TextLabel", { Parent = oTextboxFrame, BackgroundTransparency = 1, Text = tProps.Title, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(0.5, -5, 1, 0) }, {TextColor3 = "TextMain"})
+
+                        local oInputBox = fnCreate("TextBox", { 
+                            Parent = oTextboxFrame, 
+                            BorderSizePixel = 0, 
+                            Text = tProps.Default or "", 
+                            PlaceholderText = tProps.Placeholder or "", 
+                            PlaceholderColor3 = Color3.fromRGB(100, 100, 100),
+                            FontFace = tConfig.Font, 
+                            TextSize = 11, 
+                            TextXAlignment = Enum.TextXAlignment.Left, 
+                            Position = UDim2.new(0.5, 5, 0, 0), 
+                            Size = UDim2.new(0.5, -5, 1, 0), 
+                            ClearTextOnFocus = tProps.ClearText or false,
+                            ClipsDescendants = true
+                        }, {BackgroundColor3 = "ElementBg", TextColor3 = "TextMain"})
+                        
+                        fnCreate("UIPadding", {Parent = oInputBox, PaddingLeft = UDim.new(0,8), PaddingRight = UDim.new(0, 8)})
+                        fnCreate("UICorner", {Parent = oInputBox, CornerRadius = UDim.new(0, 3)})
+                        local oStroke = fnCreate("UIStroke", {Parent = oInputBox, Thickness = 1}, {Color = "Border"})
+
+                        local tTextboxFunctions = {}
+
+                        oInputBox.Focused:Connect(function()
+                            oTweenService:Create(oStroke, fnAnim(0.15), {Color = tConfig.Colors.Accent}):Play()
+                            oTweenService:Create(oInputBox, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextLight}):Play()
+                        end)
+
+                        oInputBox.FocusLost:Connect(function()
+                            oTweenService:Create(oStroke, fnAnim(0.15), {Color = tConfig.Colors.Border}):Play()
+                            oTweenService:Create(oInputBox, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextMain}):Play()
+                            if tProps.Callback then tProps.Callback(oInputBox.Text) end
+                        end)
+
+                        function tTextboxFunctions:SetValue(sVal)
+                            oInputBox.Text = tostring(sVal)
+                            if tProps.Callback then tProps.Callback(oInputBox.Text) end
+                        end
+
+                        function tTextboxFunctions:GetValue()
+                            return oInputBox.Text
+                        end
+
+                        if tProps.Flag then tLibrary.Flags[tProps.Flag] = tTextboxFunctions end
+                        return tTextboxFunctions
+                    end
+
+                    function tSectionFunctions:Toggle(tProps)
+                        local oToggleFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20) })
+                        local oCheckbox = fnCreate("TextButton", { Parent = oToggleFrame, BorderSizePixel = 0, Size = UDim2.new(0, 12, 0, 12), Position = UDim2.new(0, 0, 0.5, -6), Text = "", AutoButtonColor = false }, {BackgroundColor3 = "ElementBg"})
+                        local oCheckStroke = fnCreate("UIStroke", { Parent = oCheckbox, Color = Color3.fromRGB(50,50,50), Thickness = 1 })
+                        local oTitle = fnCreate("TextLabel", { Parent = oToggleFrame, BackgroundTransparency = 1, Text = tProps.Title, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.new(0, 22, 0, 0), Size = UDim2.new(1, -22, 1, 0) }, {TextColor3 = "TextMain"})
+                        local oRightSide = fnCreate("Frame", { Parent = oToggleFrame, BackgroundTransparency = 1, Size = UDim2.new(0, 0, 1, 0), Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0) })
+                        local oRightLayout = fnCreate("UIListLayout", { Parent = oRightSide, FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder })
+                        oRightLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() oRightSide.Size = UDim2.new(0, oRightLayout.AbsoluteContentSize.X, 1, 0) end)
+
+                        local bToggled = tProps.Default or false
+                        local oToggleGalaxy = nil
+                        local sEffect = fnGetEffect(tProps)
+                        if sEffect then
+                            oCheckbox.ClipsDescendants = true
+                            oToggleGalaxy = fnApplyEffect(oCheckbox, sEffect, fnEffectOptions(tProps, { CornerRadius = UDim.new(0, 2), ImageSize = UDim2.new(2.4, 0, 2.4, 0), ZIndex = oCheckbox.ZIndex + 1 }))
+                        end
+                        local function fnUpdateState(bForcedVal)
+                            if bForcedVal ~= nil then bToggled = bForcedVal end
+                            if bToggled then oTweenService:Create(oCheckbox, fnAnim(0.15), {BackgroundColor3 = tConfig.Colors.Accent}):Play(); oCheckStroke.Color = tConfig.Colors.Accent; oTweenService:Create(oTitle, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextLight}):Play() else oTweenService:Create(oCheckbox, fnAnim(0.15), {BackgroundColor3 = tConfig.Colors.ElementBg}):Play(); oCheckStroke.Color = Color3.fromRGB(50,50,50); oTweenService:Create(oTitle, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextMain}):Play() end
+                            if oToggleGalaxy then oToggleGalaxy:SetEnabled(bToggled) end
+                            if tProps.Callback then tProps.Callback(bToggled) end
+                        end
+                        fnUpdateState()
+                        table.insert(tLibrary.DynamicUpdates, function() fnUpdateState(bToggled) end)
+
+                        oCheckbox.MouseButton1Click:Connect(function() bToggled = not bToggled; fnUpdateState() end)
+
+                        local tToggleFunctions = {}
+                        function tToggleFunctions:SetValue(oVal) fnUpdateState(oVal) end
+                        function tToggleFunctions:GetValue() return bToggled end
+                        
+                        fnAttachAddons(tToggleFunctions, oRightSide, fnUpdateState, false)
+                        if tProps.Flag then tLibrary.Flags[tProps.Flag] = tToggleFunctions end
+                        return tToggleFunctions
+                    end
+
+                    function tSectionFunctions:Slider(tProps)
+                        local oSliderFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40) })
+                        fnCreate("TextLabel", { Parent = oSliderFrame, BackgroundTransparency = 1, Text = tProps.Title, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 15) }, {TextColor3 = "TextMain"})
+                        local oValueLabel = fnCreate("TextLabel", { Parent = oSliderFrame, BackgroundTransparency = 1, Text = "", FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(1, 0, 0, 15) }, {TextColor3 = "TextLight"})
+                        local oSliderBg = fnCreate("TextButton", { Parent = oSliderFrame, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 24), Size = UDim2.new(1, 0, 0, 5), Text = "", AutoButtonColor = false }, {BackgroundColor3 = "ElementBg"})
+                        local oSliderFill = fnCreate("Frame", { Parent = oSliderBg, BorderSizePixel = 0, Size = UDim2.new(0, 0, 1, 0), ZIndex = 2 }, {BackgroundColor3 = "Accent"})
+                        local sEffect = fnGetEffect(tProps)
+
+                        if sEffect then
+                            fnApplyEffect(oSliderFill, sEffect, fnEffectOptions(tProps, { ImageSize = UDim2.new(1.8, 0, 10, 0), ZIndex = oSliderFill.ZIndex + 1 }))
+                        end
+
+                        local tSliderFunctions = {}
+                        local nDecimals = tProps.Decimal or 0
+                        local nMult = 10 ^ nDecimals
+                        local sFormat = "%." .. nDecimals .. "f"
+                        local sPrefix = tProps.Prefix or ""
+                        local sSuffix = tProps.Suffix or ""
+                        local nRange = tProps.Max - tProps.Min
+
+                        local function fnScaleFromValue(nValue)
+                            if nRange == 0 then return 0 end
+                            return math.clamp((nValue - tProps.Min) / nRange, 0, 1)
+                        end
+
+                        local function fnValueFromInput(oPosition)
+                            local nRatio = math.clamp((oPosition.X - oSliderBg.AbsolutePosition.X) / oSliderBg.AbsoluteSize.X, 0, 1)
+                            local nRaw = tProps.Min + (nRange * nRatio)
+                            return math.floor(nRaw * nMult + 0.5) / nMult
+                        end
+
+                        local function fnBeginDrag(oInput, fnUpdate, bSkipInitial)
+                            if oInput.UserInputType == Enum.UserInputType.MouseButton1 or oInput.UserInputType == Enum.UserInputType.Touch then
+                                if not bSkipInitial then fnUpdate(oInput.Position) end
+                                local cMove = oUserInputService.InputChanged:Connect(function(oMove)
+                                    if oMove.UserInputType == Enum.UserInputType.MouseMovement or oMove.UserInputType == Enum.UserInputType.Touch then fnUpdate(oMove.Position) end
+                                end)
+                                local cEnd; cEnd = oUserInputService.InputEnded:Connect(function(oEnd)
+                                    if oEnd.UserInputType == Enum.UserInputType.MouseButton1 or oEnd.UserInputType == Enum.UserInputType.Touch then cMove:Disconnect(); cEnd:Disconnect() end
+                                end)
+                            end
+                        end
+
+                        if tProps.Dual then
+                            local nCurrentMin = tProps.Default and tProps.Default[1] or tProps.Min
+                            local nCurrentMax = tProps.Default and tProps.Default[2] or tProps.Max
+                            oValueLabel.Text = `{sPrefix}{string.format(sFormat, nCurrentMin)}{sSuffix} - {sPrefix}{string.format(sFormat, nCurrentMax)}{sSuffix}`
+                            local oMinHandle = fnCreate("TextButton", { Parent = oSliderBg, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.new(0, 6, 0, 12), Position = UDim2.new(0, 0, 0.5, 0), Text = "", AutoButtonColor = false, ZIndex = 8 }, {BackgroundColor3 = "Accent"})
+                            local oMaxHandle = fnCreate("TextButton", { Parent = oSliderBg, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.new(0, 6, 0, 12), Position = UDim2.new(1, 0, 0.5, 0), Text = "", AutoButtonColor = false, ZIndex = 8 }, {BackgroundColor3 = "Accent"})
+                            if sEffect then
+                                fnCreate("UICorner", { Parent = oMinHandle, CornerRadius = UDim.new(1, 0) })
+                                fnCreate("UICorner", { Parent = oMaxHandle, CornerRadius = UDim.new(1, 0) })
+                                fnApplyEffect(oMinHandle, sEffect, fnEffectOptions(tProps, { CornerRadius = UDim.new(1, 0), ImageSize = UDim2.new(3.2, 0, 1.8, 0), ZIndex = oMinHandle.ZIndex + 1 }))
+                                fnApplyEffect(oMaxHandle, sEffect, fnEffectOptions(tProps, { CornerRadius = UDim.new(1, 0), ImageSize = UDim2.new(3.2, 0, 1.8, 0), ZIndex = oMaxHandle.ZIndex + 1 }))
+                            end
+                            local function fnSetMinFromInput(oPosition)
+                                nCurrentMin = math.clamp(fnValueFromInput(oPosition), tProps.Min, nCurrentMax)
+                                tSliderFunctions:SetValue({nCurrentMin, nCurrentMax})
+                            end
+
+                            local function fnSetMaxFromInput(oPosition)
+                                nCurrentMax = math.clamp(fnValueFromInput(oPosition), nCurrentMin, tProps.Max)
+                                tSliderFunctions:SetValue({nCurrentMin, nCurrentMax})
+                            end
+
+                            oSliderBg.InputBegan:Connect(function(oInput)
+                                fnBeginDrag(oInput, function(oPosition)
+                                    local nNewValue = fnValueFromInput(oPosition)
+                                    local nDistMin = math.abs(nNewValue - nCurrentMin)
+                                    local nDistMax = math.abs(nNewValue - nCurrentMax)
+                                    if nDistMin < nDistMax then nCurrentMin = math.clamp(nNewValue, tProps.Min, nCurrentMax) else nCurrentMax = math.clamp(nNewValue, nCurrentMin, tProps.Max) end
+                                    tSliderFunctions:SetValue({nCurrentMin, nCurrentMax})
+                                end)
+                            end)
+
+                            oMinHandle.InputBegan:Connect(function(oInput) fnBeginDrag(oInput, fnSetMinFromInput, true) end)
+                            oMaxHandle.InputBegan:Connect(function(oInput) fnBeginDrag(oInput, fnSetMaxFromInput, true) end)
+                            
+                            function tSliderFunctions:SetValue(tVal)
+                                nCurrentMin = math.clamp(math.floor(tVal[1] * nMult + 0.5) / nMult, tProps.Min, tProps.Max); nCurrentMax = math.clamp(math.floor(tVal[2] * nMult + 0.5) / nMult, nCurrentMin, tProps.Max)
+                                oValueLabel.Text = `{sPrefix}{string.format(sFormat, nCurrentMin)}{sSuffix} - {sPrefix}{string.format(sFormat, nCurrentMax)}{sSuffix}`
+                                local nMinScale = fnScaleFromValue(nCurrentMin); local nMaxScale = fnScaleFromValue(nCurrentMax)
+                                oTweenService:Create(oSliderFill, fnAnim(0.08), { Position = UDim2.new(nMinScale, 0, 0, 0), Size = UDim2.new(nMaxScale - nMinScale, 0, 1, 0) }):Play()
+                                oTweenService:Create(oMinHandle, fnAnim(0.08), { Position = UDim2.new(nMinScale, 0, 0.5, 0) }):Play()
+                                oTweenService:Create(oMaxHandle, fnAnim(0.08), { Position = UDim2.new(nMaxScale, 0, 0.5, 0) }):Play()
+                                if tProps.Callback then tProps.Callback({nCurrentMin, nCurrentMax}) end
+                            end
+                            function tSliderFunctions:GetValue() return {nCurrentMin, nCurrentMax} end
+                            
+                            local nMinScale = fnScaleFromValue(nCurrentMin); local nMaxScale = fnScaleFromValue(nCurrentMax)
+                            oSliderFill.Position = UDim2.new(nMinScale, 0, 0, 0); oSliderFill.Size = UDim2.new(nMaxScale - nMinScale, 0, 1, 0)
+                            oMinHandle.Position = UDim2.new(nMinScale, 0, 0.5, 0); oMaxHandle.Position = UDim2.new(nMaxScale, 0, 0.5, 0)
+                        else
+                            local nZeroValue = tProps.ZeroValue or tProps.Min
+                            local nCurrentValue = tProps.Default or nZeroValue
+                            local nZeroScale = fnScaleFromValue(nZeroValue)
+                            oValueLabel.Text = `{sPrefix}{string.format(sFormat, nCurrentValue)}{sSuffix}`
+                            local oSliderHandle = fnCreate("TextButton", { Parent = oSliderBg, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 12, 0, 12), Position = UDim2.new(nZeroScale, 0, 0.5, 0), Text = "", AutoButtonColor = false, ZIndex = 8 }, {BackgroundColor3 = "Accent"})
+                            if sEffect then
+                                fnCreate("UICorner", { Parent = oSliderHandle, CornerRadius = UDim.new(1, 0) })
+                                fnApplyEffect(oSliderHandle, sEffect, fnEffectOptions(tProps, { CornerRadius = UDim.new(1, 0), ImageSize = UDim2.new(2, 0, 2, 0), ZIndex = oSliderHandle.ZIndex + 1 }))
+                            end
+
+                            oSliderBg.InputBegan:Connect(function(oInput)
+                                fnBeginDrag(oInput, function(oPosition) tSliderFunctions:SetValue(fnValueFromInput(oPosition)) end)
+                            end)
+                            oSliderHandle.InputBegan:Connect(function(oInput) fnBeginDrag(oInput, function(oPosition) tSliderFunctions:SetValue(fnValueFromInput(oPosition)) end, true) end)
+                            
+                            function tSliderFunctions:SetValue(nVal)
+                                nCurrentValue = math.clamp(math.floor(nVal * nMult + 0.5) / nMult, tProps.Min, tProps.Max)
+                                local nPos = fnScaleFromValue(nCurrentValue)
+                                local nStartScale = math.min(nZeroScale, nPos)
+                                local nFillSize = math.abs(nPos - nZeroScale)
+                                oTweenService:Create(oSliderFill, fnAnim(0.08), {Position = UDim2.new(nStartScale, 0, 0, 0), Size = UDim2.new(nFillSize, 0, 1, 0)}):Play()
+                                oTweenService:Create(oSliderHandle, fnAnim(0.08), {Position = UDim2.new(nPos, 0, 0.5, 0)}):Play()
+                                oValueLabel.Text = `{sPrefix}{string.format(sFormat, nCurrentValue)}{sSuffix}`
+                                if tProps.Callback then tProps.Callback(nCurrentValue) end
+                            end
+                            function tSliderFunctions:GetValue() return nCurrentValue end
+
+                            local nStartPercent = fnScaleFromValue(nCurrentValue)
+                            local nInitStart = math.min(nZeroScale, nStartPercent)
+                            local nInitSize = math.abs(nStartPercent - nZeroScale)
+                            oSliderFill.Position = UDim2.new(nInitStart, 0, 0, 0)
+                            oSliderFill.Size = UDim2.new(nInitSize, 0, 1, 0)
+                            oSliderHandle.Position = UDim2.new(nStartPercent, 0, 0.5, 0)
+                        end
+                        if tProps.Flag then tLibrary.Flags[tProps.Flag] = tSliderFunctions end
+                        return tSliderFunctions
+                    end
+
+                    function tSectionFunctions:Dropdown(tProps)
+                        local oDropFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), ZIndex = 5 })
+                        fnCreate("TextLabel", { Parent = oDropFrame, Text = tProps.Title, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(0.5, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 5 }, {TextColor3 = "TextMain"})
+                        
+                        local sDefaultText = "Select..."
+                        local tSelections = {}
+                        if tProps.Multi then if type(tProps.Default) == "table" then tSelections = tProps.Default end; if #tSelections > 0 then sDefaultText = table.concat(tSelections, ", ") end else sDefaultText = tProps.Default or "Select..." end
+
+                        local oMainButton = fnCreate("TextButton", { Parent = oDropFrame, BorderSizePixel = 0, Text = sDefaultText, TextTruncate = Enum.TextTruncate.AtEnd, FontFace = tConfig.Font, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.new(0.5, 0, 0, 1), Size = UDim2.new(0.5, 0, 1, -2), AutoButtonColor = false, ZIndex = 5 }, {BackgroundColor3 = "ElementBg", TextColor3 = "TextMain"})
+                        fnCreate("UIPadding", {Parent = oMainButton, PaddingLeft = UDim.new(0,8), PaddingRight = UDim.new(0, 24)})
+                        local oMainStroke = fnCreate("UIStroke", {Parent = oMainButton, Thickness = 1}, {Color = "Border"})
+                        local oChevron = fnCreate("ImageLabel", { Parent = oMainButton, BackgroundTransparency = 1, Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(1, -17, 0.5, -7), Image = tConfig.ChevronImage, Rotation = -90, ZIndex = 6 }, {ImageColor3 = "TextMain"})
+
+                        local oDropList = fnCreate("ScrollingFrame", { Parent = oScreenGui, Active = true, BorderSizePixel = 0, Size = UDim2.new(0.5, 0, 0, 0), CanvasSize = UDim2.new(0,0,0,0), ScrollBarThickness = 2, ScrollBarImageTransparency = 0.1, AutomaticCanvasSize = Enum.AutomaticSize.None, TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", Visible = false, ZIndex = 3000 }, {BackgroundColor3 = "ElementBg", ScrollBarImageColor3 = "Accent"})
+                        fnCreate("UIStroke", {Parent = oDropList, Thickness = 1}, {Color = "Border"})
+                        fnCreate("UIPadding", {Parent = oDropList, PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3)})
+                        fnCreate("UIListLayout", {Parent = oDropList, Padding = UDim.new(0, 1)})
+
+                        local function fnCloseDrop() oDropList.Visible = false; oDropList.CanvasPosition = Vector2.new(0, 0); oTweenService:Create(oChevron, fnAnim(0.2), {Rotation = -90}):Play(); oTweenService:Create(oMainStroke, fnAnim(0.15), {Color = tConfig.Colors.Border}):Play(); oTweenService:Create(oMainButton, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextMain}):Play() end
+                        local function fnUpdateDropPos() 
+                            if oDropList.Visible and oMainButton.Parent then 
+                                local nMaxH = math.min((#tProps.Options * 22) + 6, 94)
+                                local nY = oMainButton.AbsolutePosition.Y + oMainButton.AbsoluteSize.Y + 2
+                                if nY + nMaxH > oScreenGui.AbsoluteSize.Y then nY = oMainButton.AbsolutePosition.Y - nMaxH - 2 end
+                                oDropList.Position = UDim2.new(0, oMainButton.AbsolutePosition.X, 0, nY)
+                                oDropList.Size = UDim2.new(0, oMainButton.AbsoluteSize.X, 0, nMaxH) 
+                            end 
+                        end
+
+                        oMainButton.MouseButton1Click:Connect(function()
+                            if oDropList.Visible then fnCloseDrop(); tLibrary.ActivePopup = nil else if not tProps.Multi then tLibrary:ClosePopups() end; tLibrary.ActivePopup = {Element = oDropList, Ignore = {oMainButton}, Close = fnCloseDrop}; oDropList.Visible = true; oTweenService:Create(oChevron, fnAnim(0.2), {Rotation = 0}):Play(); oTweenService:Create(oMainStroke, fnAnim(0.15), {Color = tConfig.Colors.Accent}):Play(); oTweenService:Create(oMainButton, fnAnim(0.15), {TextColor3 = tConfig.Colors.TextLight}):Play(); fnUpdateDropPos(); local cLoop; cLoop = oRunService.RenderStepped:Connect(function() if not oDropList.Visible then cLoop:Disconnect() else fnUpdateDropPos() end end) end
+                        end)
+                        oMainButton.MouseEnter:Connect(function() if not oDropList.Visible then oTweenService:Create(oMainStroke, fnAnim(0.12), {Color = tConfig.Colors.TextMain}):Play() end end)
+                        oMainButton.MouseLeave:Connect(function() if not oDropList.Visible then oTweenService:Create(oMainStroke, fnAnim(0.12), {Color = tConfig.Colors.Border}):Play() end end)
+                        local bInDrop = false
+                        local bInDropList = false
+                        oDropFrame.MouseEnter:Connect(function() bInDrop = true end)
+                        oDropFrame.MouseLeave:Connect(function() bInDrop = false end)
+                        oDropList.MouseEnter:Connect(function() bInDropList = true end)
+                        oDropList.MouseLeave:Connect(function() bInDropList = false end)
+                        oUserInputService.InputBegan:Connect(function(oInput)
+                            if (oInput.UserInputType == Enum.UserInputType.MouseButton1 or oInput.UserInputType == Enum.UserInputType.MouseButton2 or oInput.UserInputType == Enum.UserInputType.Touch) and oDropList.Visible and not bInDrop and not bInDropList then
+                                fnCloseDrop()
+                                if tLibrary.ActivePopup and tLibrary.ActivePopup.Element == oDropList then tLibrary.ActivePopup = nil end
+                            end
+                        end)
+                        
+                        local tOptionButtons = {} 
+                        local tDropdownFunctions = {}
+
+                        table.insert(tLibrary.DynamicUpdates, function()
+                            for _, oBtn in tOptionButtons do
+                                if oBtn.Parent then
+                                    local oDecoration = oBtn:FindFirstChild("Decoration")
+                                    if tProps.Multi then 
+                                        if table.find(tSelections, oBtn.Text) then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end
+                                    else 
+                                        if oMainButton.Text == oBtn.Text then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end
+                                    end
+                                end
+                            end
+                        end)
+
+                        function tDropdownFunctions:SetValue(oVal)
+                            if tProps.Multi then
+                                tSelections = oVal
+                                local sTxt = table.concat(tSelections, ", "); oMainButton.Text = sTxt == "" and "Select..." or sTxt
+                                for _, oBtn in tOptionButtons do local oDecoration = oBtn:FindFirstChild("Decoration"); if table.find(tSelections, oBtn.Text) then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end end
+                                if tProps.Callback then tProps.Callback(tSelections) end
+                            else
+                                oMainButton.Text = oVal
+                                for _, oBtn in tOptionButtons do local oDecoration = oBtn:FindFirstChild("Decoration"); if oBtn.Text == oVal then oBtn.TextColor3 = tConfig.Colors.TextLight; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = true end else oBtn.TextColor3 = tConfig.Colors.TextMain; oBtn.BackgroundColor3 = tConfig.Colors.ElementBg; if oDecoration then oDecoration.Visible = false end end end
+                                if tProps.Callback then tProps.Callback(oVal) end
+                            end
+                        end
+                        function tDropdownFunctions:GetValue() return tProps.Multi and tSelections or oMainButton.Text end
+
+                        local function fnBuildOptions(tNewOpts)
+                            for _, oBtn in tOptionButtons do oBtn:Destroy() end
+                            table.clear(tOptionButtons)
+                            
+                            if tProps.Multi then
+                                local tNewSelections = {}
+                                for _, sSel in tSelections do
+                                    if table.find(tNewOpts, sSel) then table.insert(tNewSelections, sSel) end
+                                end
+                                tDropdownFunctions:SetValue(tNewSelections)
+                            else
+                                if not table.find(tNewOpts, oMainButton.Text) then
+                                    if not table.find(tNewOpts, tProps.Default) then oMainButton.Text = "Select..." else tDropdownFunctions:SetValue(tProps.Default) end
+                                else
+                                    tDropdownFunctions:SetValue(oMainButton.Text)
+                                end
+                            end
+
+                            tProps.Options = tNewOpts
+                            oDropList.CanvasSize = UDim2.new(0, 0, 0, #tProps.Options * 22)
+
+                            for _, sOpt in tProps.Options do
+                                local oOptBtn = fnCreate("TextButton", { Parent = oDropList, BorderSizePixel = 0, BackgroundTransparency = 0, Size = UDim2.new(1, -6, 0, 21), Text = sOpt, TextTruncate = Enum.TextTruncate.AtEnd, FontFace = tConfig.Font, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3002, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg", TextColor3 = "TextMain"})
+                                fnCreate("UIPadding", {Parent = oOptBtn, PaddingLeft = UDim.new(0,8), PaddingRight = UDim.new(0,8)})
+                                local oDecoration = fnCreate("Frame", { Parent = oOptBtn, Name = "Decoration", BorderSizePixel = 0, Size = UDim2.new(0, 2, 1, 0), Visible = false, ZIndex = 3003 }, {BackgroundColor3 = "Accent"})
+                                table.insert(tOptionButtons, oOptBtn)
+                                
+                                local function fnUpdateHighlight()
+                                    local bSelected = tProps.Multi and table.find(tSelections, sOpt) or oMainButton.Text == sOpt
+                                    oOptBtn.TextColor3 = bSelected and tConfig.Colors.TextLight or tConfig.Colors.TextMain
+                                    oOptBtn.BackgroundColor3 = tConfig.Colors.ElementBg
+                                    oDecoration.Visible = bSelected and true or false
+                                end
+                                fnUpdateHighlight()
+
+                                oOptBtn.MouseEnter:Connect(function()
+                                    oDecoration.Visible = true
+                                    oTweenService:Create(oOptBtn, fnAnim(0.12), {BackgroundColor3 = tConfig.Colors.PanelBg, TextColor3 = tConfig.Colors.TextLight}):Play()
+                                end)
+                                oOptBtn.MouseLeave:Connect(function() fnUpdateHighlight() end)
+                                oOptBtn.MouseButton1Click:Connect(function()
+                                    if tProps.Multi then if table.find(tSelections, sOpt) then table.remove(tSelections, table.find(tSelections, sOpt)) else table.insert(tSelections, sOpt) end; tDropdownFunctions:SetValue(tSelections) else tDropdownFunctions:SetValue(sOpt); fnCloseDrop(); tLibrary.ActivePopup = nil end
+                                end)
+                            end
+                        end
+                        
+                        function tDropdownFunctions:SetOptions(tNewOpts)
+                            fnBuildOptions(tNewOpts)
+                        end
+                        
+                        fnBuildOptions(tProps.Options)
+                        
+                        if tProps.Flag then tLibrary.Flags[tProps.Flag] = tDropdownFunctions end
+                        return tDropdownFunctions
+                    end
+
+                    function tSectionFunctions:Dropdown(tProps)
+                        tProps.Options = tProps.Options or {}
+                        local bInline = tProps.Inline or tProps.Side or tProps.Compact
+                        local nButtonWidth = tProps.ButtonWidth or tProps.Width or 160
+                        local oDropFrame = fnCreate("Frame", { Parent = oElementsContainer, BackgroundTransparency = 1, Size = bInline and UDim2.new(1, 0, 0, 26) or UDim2.new(1, 0, 0, 45), ZIndex = 5 })
+                        local oDropTitle = fnCreate("TextLabel", { Parent = oDropFrame, Name = "DropdownText", BackgroundTransparency = 1, Position = bInline and UDim2.new(0, 0, 0, 0) or UDim2.new(0, 0, 0, 2), Size = bInline and UDim2.new(1, -(nButtonWidth + 8), 1, 0) or UDim2.new(1, 0, 0, 14), FontFace = tConfig.Font, Text = tProps.Title, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5 }, {TextColor3 = "TextMain"})
+
+                        local tSelections = {}
+                        local sDefaultText = "Select..."
+                        if tProps.Multi then
+                            if type(tProps.Default) == "table" then tSelections = tProps.Default end
+                            if #tSelections > 0 then sDefaultText = table.concat(tSelections, ", ") end
+                        else
+                            sDefaultText = tProps.Default or tProps.Options[1] or "Select..."
+                        end
+
+                        local oMainButton = fnCreate("TextButton", { Parent = oDropFrame, Name = "DropdownButton", BorderSizePixel = 0, Position = bInline and UDim2.new(1, -nButtonWidth, 0.5, -10) or UDim2.new(0, 0, 0, 20), Size = bInline and UDim2.new(0, nButtonWidth, 0, 20) or UDim2.new(1, 0, 0, 20), AutoButtonColor = false, Text = "", ZIndex = 5 }, {BackgroundColor3 = "ElementBg"})
+                        local oMainStroke = fnCreate("UIStroke", { Parent = oMainButton, Thickness = 1 }, {Color = "Border"})
+                        local oMainText = fnCreate("TextLabel", { Parent = oMainButton, Name = "DropdownButtonText", BackgroundTransparency = 1, Position = UDim2.new(0, 8, 0, 0), Size = UDim2.new(1, -30, 1, 0), FontFace = tConfig.Font, Text = sDefaultText, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6 }, {TextColor3 = "TextMain"})
+                        local oChevron = fnCreate("ImageLabel", { Parent = oMainButton, BackgroundTransparency = 1, Position = UDim2.new(1, -18, 0.5, -7), Size = UDim2.new(0, 14, 0, 14), Image = tConfig.ChevronImage, Rotation = -90, ZIndex = 6 }, {ImageColor3 = "TextMain"})
+
+                        local oDropList = fnCreate("ScrollingFrame", { Parent = oScreenGui, Name = "DropdownScroll", Active = true, BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(0, 0, 0, 0), CanvasSize = UDim2.new(0, 0, 0, 0), ScrollBarThickness = 2, ScrollBarImageTransparency = 0.1, AutomaticCanvasSize = Enum.AutomaticSize.None, TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png", Visible = false, ZIndex = 3000 }, {BackgroundColor3 = "ElementBg", ScrollBarImageColor3 = "Accent"})
+                        fnCreate("UIListLayout", { Parent = oDropList, HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder })
+
+                        local tOptionButtons = {}
+                        local tDropdownFunctions = {}
+                        local bInDrop = false
+                        local bInDropList = false
+
+                        local function fnCloseDrop()
+                            oDropList.Visible = false
+                            oDropList.CanvasPosition = Vector2.new(0, 0)
+                            oTweenService:Create(oChevron, fnAnim(0.2), {Rotation = -90}):Play()
+                            oTweenService:Create(oMainStroke, fnAnim(0.2), {Color = tConfig.Colors.Border, Transparency = 0}):Play()
+                            oTweenService:Create(oDropTitle, fnAnim(0.2), {TextColor3 = tConfig.Colors.TextMain}):Play()
+                            oTweenService:Create(oMainText, fnAnim(0.2), {TextColor3 = tConfig.Colors.TextMain}):Play()
+                        end
+
+                        local function fnUpdateDropPos()
+                            if oDropList.Visible and oMainButton.Parent then
+                                local nMaxH = math.min(#tProps.Options * 20, 80)
+                                local nBtnX = oMainButton.AbsolutePosition.X
+                                local nBtnY = oMainButton.AbsolutePosition.Y
+                                local nBtnW = oMainButton.AbsoluteSize.X
+                                local nBtnH = oMainButton.AbsoluteSize.Y
+                                local nScreenW = oScreenGui.AbsoluteSize.X
+                                local nScreenH = oScreenGui.AbsoluteSize.Y
+
+                                -- Flush against the bottom edge of the button (connected), flip above if no room below
+                                local nY = nBtnY + nBtnH
+                                if nY + nMaxH > nScreenH then
+                                    nY = nBtnY - nMaxH
+                                end
+
+                                -- Keep horizontally aligned with the button but clamped to the screen
+                                local nX = math.clamp(nBtnX, 0, math.max(0, nScreenW - nBtnW))
+
+                                oDropList.Position = UDim2.new(0, nX, 0, nY)
+                                oDropList.Size = UDim2.new(0, nBtnW, 0, nMaxH)
+                            end
+                        end
+
+                        local function fnOpenDrop()
+                            tLibrary:ClosePopups()
+                            tLibrary.ActivePopup = {Element = oDropList, Ignore = {oDropFrame}, Close = fnCloseDrop}
+                            oDropList.Visible = true
+                            oTweenService:Create(oChevron, fnAnim(0.2), {Rotation = 0}):Play()
+                            oTweenService:Create(oMainStroke, fnAnim(0.2), {Transparency = 1}):Play()
+                            oTweenService:Create(oDropTitle, fnAnim(0.2), {TextColor3 = tConfig.Colors.TextLight}):Play()
+                            oTweenService:Create(oMainText, fnAnim(0.2), {TextColor3 = tConfig.Colors.TextLight}):Play()
+                            fnUpdateDropPos()
+                            local cLoop; cLoop = oRunService.RenderStepped:Connect(function()
+                                if not oDropList.Visible then cLoop:Disconnect() else fnUpdateDropPos() end
+                            end)
+                        end
+
+                        local function fnOptionSelected(sOpt)
+                            return tProps.Multi and table.find(tSelections, sOpt) or oMainText.Text == sOpt
+                        end
+
+                        local function fnUpdateOption(tOpt, bHover)
+                            if tOpt.Tween then tOpt.Tween:Cancel(); tOpt.Tween = nil end
+                            local bSelected = fnOptionSelected(tOpt.Value)
+                            tOpt.Text.TextColor3 = (bSelected or bHover) and tConfig.Colors.TextLight or tConfig.Colors.TextMain
+                            tOpt.Button.BackgroundColor3 = bHover and tConfig.Colors.PanelBg or tConfig.Colors.ElementBg
+                            tOpt.Decoration.Visible = bSelected or bHover
+                        end
+
+                        local function fnUpdateAllOptions()
+                            for _, tOpt in tOptionButtons do
+                                if tOpt.Button.Parent then fnUpdateOption(tOpt, false) end
+                            end
+                        end
+
+                        oMainButton.MouseButton1Click:Connect(function()
+                            if oDropList.Visible then
+                                fnCloseDrop()
+                                if tLibrary.ActivePopup and tLibrary.ActivePopup.Element == oDropList then tLibrary.ActivePopup = nil end
+                            else
+                                fnOpenDrop()
+                            end
+                        end)
+                        oMainButton.MouseEnter:Connect(function() if not oDropList.Visible then oTweenService:Create(oMainText, fnAnim(0.2), {TextColor3 = tConfig.Colors.TextLight}):Play() end end)
+                        oMainButton.MouseLeave:Connect(function() if not oDropList.Visible then oTweenService:Create(oMainText, fnAnim(0.2), {TextColor3 = tConfig.Colors.TextMain}):Play() end end)
+                        oDropFrame.MouseEnter:Connect(function() bInDrop = true end)
+                        oDropFrame.MouseLeave:Connect(function() bInDrop = false end)
+                        oDropList.MouseEnter:Connect(function() bInDropList = true end)
+                        oDropList.MouseLeave:Connect(function() bInDropList = false end)
+                        oUserInputService.InputBegan:Connect(function(oInput)
+                            if (oInput.UserInputType == Enum.UserInputType.MouseButton1 or oInput.UserInputType == Enum.UserInputType.MouseButton2 or oInput.UserInputType == Enum.UserInputType.Touch) and oDropList.Visible and not bInDrop and not bInDropList then
+                                fnCloseDrop()
+                                if tLibrary.ActivePopup and tLibrary.ActivePopup.Element == oDropList then tLibrary.ActivePopup = nil end
+                            end
+                        end)
+
+                        table.insert(tLibrary.DynamicUpdates, function()
+                            fnUpdateAllOptions()
+                            if oDropList.Visible then
+                                oMainStroke.Transparency = 1
+                                oDropTitle.TextColor3 = tConfig.Colors.TextLight
+                                oMainText.TextColor3 = tConfig.Colors.TextLight
+                            end
+                        end)
+
+                        function tDropdownFunctions:SetValue(oVal)
+                            if tProps.Multi then
+                                tSelections = type(oVal) == "table" and oVal or {}
+                                local sTxt = table.concat(tSelections, ", ")
+                                oMainText.Text = sTxt == "" and "Select..." or sTxt
+                                fnUpdateAllOptions()
+                                if tProps.Callback then tProps.Callback(tSelections) end
+                            else
+                                oMainText.Text = oVal or "Select..."
+                                fnUpdateAllOptions()
+                                if tProps.Callback then tProps.Callback(oVal) end
+                            end
+                        end
+                        function tDropdownFunctions:GetValue() return tProps.Multi and tSelections or oMainText.Text end
+
+                        local function fnBuildOptions(tNewOpts)
+                            for _, tOpt in tOptionButtons do tOpt.Button:Destroy() end
+                            table.clear(tOptionButtons)
+                            tProps.Options = tNewOpts or {}
+                            oDropList.CanvasSize = UDim2.new(0, 0, 0, #tProps.Options * 20)
+
+                            for _, sOpt in tProps.Options do
+                                local oOptBtn = fnCreate("TextButton", { Parent = oDropList, Name = tostring(sOpt), BorderSizePixel = 0, BackgroundTransparency = 0, Size = UDim2.new(1, 0, 0, 20), Text = "", ZIndex = 3002, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg"})
+                                local oOptText = fnCreate("TextLabel", { Parent = oOptBtn, Name = "ButtonText", BackgroundTransparency = 1, Position = UDim2.new(0, 8, 0, 0), Size = UDim2.new(1, -12, 1, 0), FontFace = tConfig.Font, Text = sOpt, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3003 }, {TextColor3 = "TextMain"})
+                                local oDecoration = fnCreate("Frame", { Parent = oOptBtn, Name = "Decoration", BorderSizePixel = 0, Size = UDim2.new(0, 1, 1, 0), Visible = false, ZIndex = 3003 }, {BackgroundColor3 = "Accent"})
+                                local tOpt = {Button = oOptBtn, Text = oOptText, Decoration = oDecoration, Value = sOpt}
+                                table.insert(tOptionButtons, tOpt)
+                                fnUpdateOption(tOpt, false)
+
+                                oOptBtn.MouseEnter:Connect(function()
+                                    fnUpdateOption(tOpt, true)
+                                    tOpt.Tween = oTweenService:Create(oOptText, fnAnim(0.2), {TextColor3 = tConfig.Colors.TextLight})
+                                    tOpt.Tween:Play()
+                                end)
+                                oOptBtn.MouseLeave:Connect(function() fnUpdateOption(tOpt, false) end)
+                                oOptBtn.MouseButton1Click:Connect(function()
+                                    if tProps.Multi then
+                                        local nIndex = table.find(tSelections, sOpt)
+                                        if nIndex then table.remove(tSelections, nIndex) else table.insert(tSelections, sOpt) end
+                                        tDropdownFunctions:SetValue(tSelections)
+                                    else
+                                        tDropdownFunctions:SetValue(sOpt)
+                                        fnCloseDrop()
+                                        if tLibrary.ActivePopup and tLibrary.ActivePopup.Element == oDropList then tLibrary.ActivePopup = nil end
+                                    end
+                                end)
+                            end
+
+                            if tProps.Multi then
+                                local tNewSelections = {}
+                                for _, sSel in tSelections do if table.find(tProps.Options, sSel) then table.insert(tNewSelections, sSel) end end
+                                tDropdownFunctions:SetValue(tNewSelections)
+                            else
+                                if table.find(tProps.Options, oMainText.Text) then
+                                    tDropdownFunctions:SetValue(oMainText.Text)
+                                elseif table.find(tProps.Options, tProps.Default) then
+                                    tDropdownFunctions:SetValue(tProps.Default)
+                                else
+                                    oMainText.Text = "Select..."
+                                    fnUpdateAllOptions()
+                                end
+                            end
+                        end
+
+                        function tDropdownFunctions:SetOptions(tNewOpts) fnBuildOptions(tNewOpts) end
+
+                        fnBuildOptions(tProps.Options)
+
+                        if tProps.Flag then tLibrary.Flags[tProps.Flag] = tDropdownFunctions end
+                        return tDropdownFunctions
+                    end
+
+                    function tSectionFunctions:CompactDropdown(tProps)
+                        tProps.Compact = true
+                        tProps.ButtonWidth = tProps.ButtonWidth or tProps.Width or 150
+                        return tSectionFunctions:Dropdown(tProps)
+                    end
+
+                    function tSectionFunctions:SideDropdown(tProps)
+                        tProps.Side = true
+                        tProps.ButtonWidth = tProps.ButtonWidth or tProps.Width or 150
+                        return tSectionFunctions:Dropdown(tProps)
+                    end
+
+                    function tSectionFunctions:InlineDropdown(tProps)
+                        tProps.Inline = true
+                        tProps.ButtonWidth = tProps.ButtonWidth or tProps.Width or 150
+                        return tSectionFunctions:Dropdown(tProps)
+                    end
+                    return tSectionFunctions
+                end
+                return tSubFunctions
+            end
+            return tCategoryFunctions
+        end
+        return tTabFunctions
+    end
+    return tWindowFunctions
+end
+
+return tLibrary
