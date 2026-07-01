@@ -282,7 +282,7 @@ end
 local function fnNormalizeEffect(vEffect)
     if type(vEffect) ~= "string" then return nil end
     local sEffect = string.lower(vEffect)
-    if sEffect == "galaxy" then return "Galaxy" end
+    if sEffect == "galaxy" or sEffect == "gakaxy" then return "Galaxy" end
     return nil
 end
 
@@ -302,6 +302,11 @@ local function fnEffectOptions(tProps, tBaseOpts)
 end
 
 local function fnApplyEffect(oParent, sEffect, tOpts)
+    tOpts = tOpts or {}
+    if oParent.BackgroundTransparency ~= nil then
+        oParent.BackgroundTransparency = 1
+    end
+    tOpts.ZIndex = tOpts.ZIndex or ((oParent.ZIndex or 1) + 1)
     if sEffect == "Galaxy" then
         return fnCosmicFrameEffect(oParent, tOpts)
     end
@@ -425,7 +430,7 @@ function tLibrary:Window(vNameOrIcon)
 
     local oContentArea = fnCreate("Frame", { Parent = oBody, BackgroundTransparency = 1, Position = UDim2.new(0, 165, 0, 15), Size = UDim2.new(1, -180, 1, -30) })
     fnCreate("TextLabel", { Parent = oContentArea, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), FontFace = tConfig.Font, Text = "FEATURES", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left }, {TextColor3 = "TextMain"})
-    local oSectionContainer = fnCreate("ScrollingFrame", { Parent = oContentArea, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 25), Size = UDim2.new(1, 0, 1, -25), ScrollBarThickness = 2, CanvasSize = UDim2.new(0,0,0,0), AutomaticCanvasSize = Enum.AutomaticSize.Y }, {ScrollBarImageColor3 = "Border"})
+    local oSectionContainer = fnCreate("ScrollingFrame", { Parent = oContentArea, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 25), Size = UDim2.new(1, 0, 1, -25), ScrollBarThickness = 2, ScrollBarImageTransparency = 0.35, CanvasSize = UDim2.new(0,0,0,0), AutomaticCanvasSize = Enum.AutomaticSize.Y }, {ScrollBarImageColor3 = "Separator"})
     fnCreate("UIListLayout", { Parent = oSectionContainer, Padding = UDim.new(0, 10) })
 
     local oContentFadeOverlay = fnCreate("Frame", { Parent = oContentArea, Name = "ContentFadeOverlay", Size = UDim2.new(1, 0, 1, -25), Position = UDim2.new(0, 0, 0, 25), ZIndex = 1000, BackgroundTransparency = 1, Visible = false, BorderSizePixel = 0 }, {BackgroundColor3 = "PanelBg"})
@@ -496,9 +501,13 @@ function tLibrary:Window(vNameOrIcon)
             local tCategoryFunctions = {}
 
             function tCategoryFunctions:AddSubCategory(sSubCatName)
+                local tSubCatProps = typeof(sSubCatName) == "table" and sSubCatName or {}
+                sSubCatName = tostring(tSubCatProps.Title or tSubCatProps.Name or tSubCatProps[1] or sSubCatName)
                 local oSubButton = fnCreate("TextButton", { Parent = oSubCatContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), FontFace = tConfig.Font, Text = "  " .. sSubCatName, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false }, {TextColor3 = "TextMain"})
                 fnCreate("UICorner", {Parent = oSubButton, CornerRadius = UDim.new(0, 3)})
                 local oActiveBorder = fnCreate("Frame", { Parent = oSubButton, BorderSizePixel = 0, Size = UDim2.new(0, 2, 1, 0), Visible = false }, {BackgroundColor3 = "Accent"})
+                local sSubEffect = fnGetEffect(tSubCatProps)
+                if sSubEffect then fnApplyEffect(oActiveBorder, sSubEffect, fnEffectOptions(tSubCatProps, { ZIndex = oActiveBorder.ZIndex + 1 })) end
 
                 local tSubFunctions = {}
                 local tAssociatedSections = {}
@@ -546,13 +555,129 @@ function tLibrary:Window(vNameOrIcon)
 
                 if bTabFirstSubCategory then fnActiveSubAction = fnSelectSubCategory; bTabFirstSubCategory = false; if bIsThisTabActive then fnSelectSubCategory(true) end end
 
-                function tSubFunctions:AddSection(sSectionName)
-                    local oSectionFrame = fnCreate("Frame", { Parent = oSectionContainer, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, BorderSizePixel = 0 }, {BackgroundColor3 = "SectionBg"})
+                local tSplitRow = nil
+                local bForceNextSplitRow = false
+                local tRecentFullSections = {}
+
+                local function fnNewSplitRow()
+                    local oRowFrame = fnCreate("Frame", { Parent = oSectionContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, BorderSizePixel = 0 })
+                    local oColumnsFrame = fnCreate("Frame", { Parent = oRowFrame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0 })
+                    fnCreate("UIListLayout", { Parent = oColumnsFrame, FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Top, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder })
+                    fnCreate("Frame", { Parent = oRowFrame, Name = "VerticalDivider", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0, 1, 1, 0), BorderSizePixel = 0, ZIndex = 2 }, {BackgroundColor3 = "Separator"})
+                    table.insert(tAssociatedSections, oRowFrame)
+                    if tSubState.bIsActive then oRowFrame.Visible = true end
+                    return {Frame = oRowFrame, Content = oColumnsFrame, Count = 0}
+                end
+
+                local function fnRemoveAssociatedSection(oSection)
+                    for i, oAssociatedSection in tAssociatedSections do
+                        if oAssociatedSection == oSection then
+                            table.remove(tAssociatedSections, i)
+                            return
+                        end
+                    end
+                end
+
+                local function fnSectionArgs(vSectionName, tOptions)
+                    if typeof(vSectionName) == "table" then
+                        tOptions = vSectionName
+                        vSectionName = tOptions.Title or tOptions.Name or tOptions[1]
+                    end
+                    return tostring(vSectionName or "Section"), tOptions or {}
+                end
+
+                local function fnShouldSplit(tOptions)
+                    if tOptions.Wide or tOptions.Full or tOptions.FullWidth then return false end
+                    return bForceNextSplitRow or tSplitRow ~= nil or tOptions.Half or tOptions.HalfWidth or tOptions.Split or tOptions.Divider or tOptions.Column or tOptions.Side
+                end
+
+                function tSubFunctions:AddDivider()
+                    bForceNextSplitRow = true
+                    if #tRecentFullSections > 0 then
+                        tSplitRow = fnNewSplitRow()
+                        local nStartIndex = math.max(1, #tRecentFullSections - 1)
+                        for i = nStartIndex, #tRecentFullSections do
+                            local oSection = tRecentFullSections[i]
+                            fnRemoveAssociatedSection(oSection)
+                            oSection.Parent = tSplitRow.Content
+                            oSection.Size = UDim2.new(0.5, -5, 0, 0)
+                            oSection.Visible = true
+                            tSplitRow.Count += 1
+                        end
+
+                        if tSplitRow.Count >= 2 then
+                            tSplitRow = nil
+                            bForceNextSplitRow = false
+                        end
+
+                        tRecentFullSections = {}
+                    else
+                        tSplitRow = nil
+                    end
+                    return tSubFunctions
+                end
+
+                function tSubFunctions:AddVerticalDivider()
+                    return tSubFunctions:AddDivider()
+                end
+
+                function tSubFunctions:AddSplitSection(sSectionName, tOptions)
+                    if typeof(sSectionName) == "table" then
+                        sSectionName.Half = true
+                    else
+                        tOptions = tOptions or {}
+                        tOptions.Half = true
+                    end
+                    return tSubFunctions:AddSection(sSectionName, tOptions)
+                end
+
+                function tSubFunctions:AddWideSection(sSectionName, tOptions)
+                    if typeof(sSectionName) == "table" then
+                        sSectionName.FullWidth = true
+                    else
+                        tOptions = tOptions or {}
+                        tOptions.FullWidth = true
+                    end
+                    return tSubFunctions:AddSection(sSectionName, tOptions)
+                end
+
+                function tSubFunctions:AddSection(sSectionName, tOptions)
+                    sSectionName, tOptions = fnSectionArgs(sSectionName, tOptions)
+
+                    local bSplitSection = fnShouldSplit(tOptions)
+                    local oSectionParent = oSectionContainer
+                    local oSectionSize = UDim2.new(1, 0, 0, 0)
+                    local bSectionVisible = false
+
+                    if bSplitSection then
+                        if not tSplitRow or tSplitRow.Count >= 2 then
+                            tSplitRow = fnNewSplitRow()
+                        end
+
+                        tSplitRow.Count += 1
+                        oSectionParent = tSplitRow.Content
+                        oSectionSize = UDim2.new(0.5, -5, 0, 0)
+                        bSectionVisible = true
+
+                        if tSplitRow.Count >= 2 then
+                            tSplitRow = nil
+                            bForceNextSplitRow = false
+                        end
+                    else
+                        bForceNextSplitRow = false
+                        tSplitRow = nil
+                    end
+
+                    local oSectionFrame = fnCreate("Frame", { Parent = oSectionParent, Size = oSectionSize, AutomaticSize = Enum.AutomaticSize.Y, Visible = bSectionVisible, BorderSizePixel = 0 }, {BackgroundColor3 = "SectionBg"})
                     fnCreate("UICorner", {Parent = oSectionFrame, CornerRadius = UDim.new(0, 4)})
-                    fnCreate("UIStroke", {Parent = oSectionFrame, Thickness = 1}, {Color = "Border"})
-                    table.insert(tAssociatedSections, oSectionFrame)
+                    if not bSplitSection then
+                        table.insert(tAssociatedSections, oSectionFrame)
+                        table.insert(tRecentFullSections, oSectionFrame)
+                    else
+                        tRecentFullSections = {}
+                    end
                     
-                    if tSubState.bIsActive then oSectionFrame.Visible = true end
+                    if tSubState.bIsActive and not bSplitSection then oSectionFrame.Visible = true end
 
                     local oHeaderBtn = fnCreate("TextButton", { Parent = oSectionFrame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Text = "  " .. sSectionName, FontFace = tConfig.Font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false }, {TextColor3 = "TextMain"})
                     local oSecIcon = fnCreate("ImageLabel", { Parent = oHeaderBtn, BackgroundTransparency = 1, Size = UDim2.new(0, 16, 0, 16), Position = UDim2.new(1, -22, 0.5, -8), Image = tConfig.ChevronImage, Rotation = 0 }, {ImageColor3 = "TextMain"}) 
@@ -728,8 +853,7 @@ function tLibrary:Window(vNameOrIcon)
                             fnCreate("UICorner", { Parent = oBtn, CornerRadius = UDim.new(0, 4) })
                             local sEffect = fnGetEffect(tBtnProps)
                             if sEffect then
-                                oBtn.BackgroundTransparency = 1
-                                fnApplyEffect(oBtn, sEffect, fnEffectOptions(tBtnProps, { CornerRadius = UDim.new(0, 4), ZIndex = oBtn.ZIndex }))
+                                fnApplyEffect(oBtn, sEffect, fnEffectOptions(tBtnProps, { CornerRadius = UDim.new(0, 4) }))
                             end
                             -- local oStroke = fnCreate("UIStroke", { Parent = oBtn, Thickness = 1 }, {Color = "Border"})
                             
@@ -1100,6 +1224,8 @@ function tLibrary:Window(vNameOrIcon)
                                 local oOptBtn = fnCreate("TextButton", { Parent = oDropList, BorderSizePixel = 0, BackgroundTransparency = 0, Size = UDim2.new(1, -6, 0, 21), Text = sOpt, TextTruncate = Enum.TextTruncate.AtEnd, FontFace = tConfig.Font, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3002, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg", TextColor3 = "TextMain"})
                                 fnCreate("UIPadding", {Parent = oOptBtn, PaddingLeft = UDim.new(0,8), PaddingRight = UDim.new(0,8)})
                                 local oDecoration = fnCreate("Frame", { Parent = oOptBtn, Name = "Decoration", BorderSizePixel = 0, Size = UDim2.new(0, 2, 1, 0), Visible = false, ZIndex = 3003 }, {BackgroundColor3 = "Accent"})
+                                local sDropEffect = fnGetEffect(tProps)
+                                if sDropEffect then fnApplyEffect(oDecoration, sDropEffect, fnEffectOptions(tProps, { ZIndex = oDecoration.ZIndex + 1 })) end
                                 table.insert(tOptionButtons, oOptBtn)
                                 
                                 local function fnUpdateHighlight()
@@ -1280,6 +1406,8 @@ function tLibrary:Window(vNameOrIcon)
                                 local oOptBtn = fnCreate("TextButton", { Parent = oDropList, Name = tostring(sOpt), BorderSizePixel = 0, BackgroundTransparency = 0, Size = UDim2.new(1, 0, 0, 20), Text = "", ZIndex = 3002, AutoButtonColor = false }, {BackgroundColor3 = "ElementBg"})
                                 local oOptText = fnCreate("TextLabel", { Parent = oOptBtn, Name = "ButtonText", BackgroundTransparency = 1, Position = UDim2.new(0, 8, 0, 0), Size = UDim2.new(1, -12, 1, 0), FontFace = tConfig.Font, Text = sOpt, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3003 }, {TextColor3 = "TextMain"})
                                 local oDecoration = fnCreate("Frame", { Parent = oOptBtn, Name = "Decoration", BorderSizePixel = 0, Size = UDim2.new(0, 1, 1, 0), Visible = false, ZIndex = 3003 }, {BackgroundColor3 = "Accent"})
+                                local sDropEffect = fnGetEffect(tProps)
+                                if sDropEffect then fnApplyEffect(oDecoration, sDropEffect, fnEffectOptions(tProps, { ZIndex = oDecoration.ZIndex + 1 })) end
                                 local tOpt = {Button = oOptBtn, Text = oOptText, Decoration = oDecoration, Value = sOpt}
                                 table.insert(tOptionButtons, tOpt)
                                 fnUpdateOption(tOpt, false)
