@@ -15,7 +15,25 @@ tLibrary.GalaxyFrameRate = 60
 tLibrary.GalaxyColor = Color3.new(1, 1, 1)
 tLibrary.GalaxyEffects = {}
 
-local tConfig = { Colors = { MainBg = Color3.fromRGB(17, 17, 22), PanelBg = Color3.fromRGB(24, 24, 30), StrokeColor = Color3.fromRGB(255,255,255), SectionBg = Color3.fromRGB(19, 19, 24), ElementBg = Color3.fromRGB(15, 15, 19), Accent = Color3.fromRGB(218, 36, 155), TextMain = Color3.fromRGB(138, 138, 149), TextLight = Color3.fromRGB(231, 231, 235), Border = Color3.fromRGB(35, 35, 42), Separator = Color3.fromRGB(31, 24, 34) }, Font = Font.new("rbxassetid://11702779517", Enum.FontWeight.Regular, Enum.FontStyle.Normal), TextSize = 13, ChevronImage = "rbxassetid://10709790948", PickerCursor = "rbxassetid://10709798174" }
+local tConfig = {
+    Colors = {
+        MainBg = Color3.fromRGB(8, 6, 18),
+        PanelBg = Color3.fromRGB(14, 10, 28),
+        SectionBg = Color3.fromRGB(18, 13, 34),
+        ElementBg = Color3.fromRGB(12, 9, 24), 
+        Accent = Color3.fromRGB(168, 85, 247),
+        TextMain = Color3.fromRGB(150, 140, 190),
+        TextLight = Color3.fromRGB(235, 230, 250),
+        Border = Color3.fromRGB(45, 32, 70),
+        Separator = Color3.fromRGB(38, 26, 58),
+        StrokeColor = Color3.fromRGB(255, 255, 255),
+    },
+        Font = Font.new("rbxassetid://11702779517",
+        Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+        TextSize = 13,
+        ChevronImage = "rbxassetid://10709790948",
+        PickerCursor = "rbxassetid://10709798174"
+    }
 
 local function fnAnim(nTime, oStyle, oDir)
     return TweenInfo.new(nTime / tLibrary.AnimationSpeed, oStyle or Enum.EasingStyle.Quad, oDir or Enum.EasingDirection.Out)
@@ -407,7 +425,7 @@ function tLibrary:Window(vNameOrIcon)
     fnCreate("UISizeConstraint", { Parent = oMainFrame, MaxSize = Vector2.new(800, 600), MinSize = Vector2.new(400, 300) })
     tLibrary.MainFrame = oMainFrame
     fnCreate("UICorner", { Parent = oMainFrame, CornerRadius = UDim.new(0, 3) })
-    fnCreate("UIStroke", { Parent = oMainFrame, Thickness = 1 }, {Color = "MainBg"})
+    -- fnCreate("UIStroke", { Parent = oMainFrame, Thickness = 1 }, {Color = "MainBg"})
 
     local oTopBar = fnCreate("Frame", { Name = "TopBar", Parent = oMainFrame, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 48) }, {BackgroundColor3 = "MainBg"})
     fnMakeDraggable(oTopBar, oMainFrame)
@@ -486,7 +504,7 @@ function tLibrary:Window(vNameOrIcon)
         function tTabFunctions:AddCategory(sCatName)
             local oCategoryFrame = fnCreate("Frame", { Parent = oSidebarList, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = bIsThisTabActive, BorderSizePixel = 0 }, {BackgroundColor3 = "SectionBg"})
             fnCreate("UICorner", {Parent = oCategoryFrame, CornerRadius = UDim.new(0, 4)})
-            fnCreate("UIStroke", {Parent = oCategoryFrame, Thickness = 1}, {Color = "Border"})
+            -- fnCreate("UIStroke", {Parent = oCategoryFrame, Thickness = 1}, {Color = "Border"})
             table.insert(tCategories, oCategoryFrame)
 
             local oCatHeader = fnCreate("TextButton", { Parent = oCategoryFrame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), FontFace = tConfig.Font, Text = "  " .. sCatName, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false }, {TextColor3 = "TextLight"})
